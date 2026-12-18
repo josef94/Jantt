@@ -1,120 +1,391 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
-import { calculateCriticalPath } from '@jantt/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { addDays, calculateCriticalPath } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import {
+  WORKFLOW_STATUS_DEFS,
+  applyStatusToTask,
+  getInitials,
+  getPriorityInfo,
+  getStatusDef,
+  getTaskTags,
+  normalizeWorkflowStatus
+} from './board-statuses';
+import { ResourceLevelingPanelComponent } from './resource-leveling-panel.component';
+import { WorkspaceFilterService } from './workspace-filter.service';
 
 @Component({
   selector: 'app-tasks-view',
   standalone: true,
+  imports: [ResourceLevelingPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="ws-panel" data-testid="ws-tasks-view">
-      <div class="ws-tasks-toolbar">
-        <input
-          type="search"
-          class="ws-search-input"
-          placeholder="Aufgaben filtern (Titel, ID, Kategorie, Verantwortliche)…"
-          data-testid="ws-tasks-search"
-          [value]="query()"
-          (input)="query.set($any($event.target).value)"
-        />
-        <div class="ws-chip-row">
+    <section class="ws-panel ws-tasks-shell" data-testid="ws-tasks-view">
+      <!-- Playground Summary Header Card -->
+      <div class="ws-tasks-hero">
+        <div class="ws-tasks-hero-left">
+          <h3 class="ws-section-title">Aufgaben & Checkliste</h3>
+          <p class="ws-muted ws-small">
+            {{ filteredTasks().length }} von {{ plan().tasks.length }} Aufgaben •
+            {{ completedCount() }} erledigt •
+            {{ inProgressCount() }} in Arbeit
+          </p>
+        </div>
+
+        <div class="ws-tasks-hero-actions">
           <button
             type="button"
-            class="ws-filter-pill"
-            [class.is-active]="selectedCategory() === 'all'"
-            (click)="selectedCategory.set('all')"
+            class="ws-btn ws-btn-sm"
+            [class.is-active]="showLeveling()"
+            data-testid="tasks-toggle-leveling"
+            (click)="showLeveling.set(!showLeveling())"
           >
-            Alle ({{ plan().tasks.length }})
+            Ressourcenausgleich
           </button>
-          @for (cat of categories(); track cat) {
+
+          <input
+            type="search"
+            class="ws-search-input"
+            placeholder="Aufgaben, WBS oder Verantwortliche suchen…"
+            [value]="query()"
+            (input)="query.set($any($event.target).value)"
+          />
+
+          <div class="ws-seg-group" role="group" aria-label="Darstellung">
             <button
               type="button"
-              class="ws-filter-pill"
-              [class.is-active]="selectedCategory() === cat"
-              (click)="selectedCategory.set(cat)"
+              class="ws-seg-btn"
+              [class.is-active]="layoutMode() === 'table'"
+              data-testid="tasks-layout-table"
+              (click)="layoutMode.set('table')"
             >
-              {{ cat }}
+              Tabelle
+            </button>
+            <button
+              type="button"
+              class="ws-seg-btn"
+              [class.is-active]="layoutMode() === 'cards'"
+              data-testid="tasks-layout-cards"
+              (click)="layoutMode.set('cards')"
+            >
+              Karten
+            </button>
+          </div>
+
+          @if (!readOnly()) {
+            <button
+              type="button"
+              class="ws-btn ws-btn-primary ws-btn-sm"
+              data-testid="tasks-add-btn"
+              (click)="addTaskRequest.emit()"
+            >
+              + Aufgabe
             </button>
           }
         </div>
       </div>
 
-      <div class="ws-table-wrap">
-        <table class="ws-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Aufgabe</th>
-              <th>Kategorie</th>
-              <th>Zeitraum</th>
-              <th>Dauer</th>
-              <th>Vorgänger</th>
-              <th>Status</th>
-              <th>Fortschritt</th>
-              <th>Budget (Plan / Ist)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (task of filteredTasks(); track task.id) {
+      <!-- Inline Resource Leveling Panel -->
+      @if (showLeveling()) {
+        <app-resource-leveling-panel
+          [plan]="plan()"
+          [readOnly]="readOnly()"
+          (planChange)="planChange.emit($event)"
+        />
+      }
+
+      <!-- Category Filter Pills -->
+      <div class="ws-filter-pills">
+        <button
+          type="button"
+          class="ws-filter-pill"
+          [class.is-active]="selectedCategory() === 'all'"
+          (click)="selectedCategory.set('all')"
+        >
+          Alle ({{ plan().tasks.length }})
+        </button>
+        @for (cat of categoryEntries(); track cat.key) {
+          <button
+            type="button"
+            class="ws-filter-pill"
+            [class.is-active]="selectedCategory() === cat.key"
+            (click)="selectedCategory.set(cat.key)"
+          >
+            <span class="ws-dot" [style.background]="cat.color"></span>
+            {{ cat.label }}
+          </button>
+        }
+      </div>
+
+      <!-- Bulk Action Bar (visible when tasks are selected) -->
+      @if (selectedIds().length > 0 && !readOnly()) {
+        <div class="ws-bulk-bar" data-testid="tasks-bulk-bar">
+          <div class="ws-bulk-left">
+            <strong>{{ selectedIds().length }} ausgewählt</strong>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="selectAllVisible()">Alle sichtbaren</button>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="selectedIds.set([])">Auswahl aufheben</button>
+          </div>
+          <div class="ws-bulk-right">
+            <select
+              class="ws-select-sm"
+              aria-label="Massen-Status setzen"
+              (change)="bulkSetStatus($any($event.target).value); $any($event.target).value = ''"
+            >
+              <option value="">Status setzen…</option>
+              @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(-1)">−1 Tag</button>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(1)">+1 Tag</button>
+            <button type="button" class="ws-btn ws-btn-sm ws-btn-danger-outline" (click)="bulkDelete()">
+              Löschen
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (layoutMode() === 'table') {
+        <!-- Checklist / Table Layout -->
+        <div class="ws-table-wrap">
+          <table class="ws-table">
+            <thead>
               <tr>
-                <td><span class="ws-mono-id">{{ task.id }}</span></td>
-                <td>
-                  <div class="ws-task-cell">
-                    <span class="ws-color-dot" [style.background]="task.color || '#036A9E'"></span>
+                @if (!readOnly()) {
+                  <th style="width: 32px;">
+                    <input
+                      type="checkbox"
+                      aria-label="Alle auswählen"
+                      [checked]="allVisibleSelected()"
+                      (change)="toggleSelectAll()"
+                    />
+                  </th>
+                }
+                <th style="width: 36px;">✓</th>
+                <th>WBS / ID</th>
+                <th>Aufgabe</th>
+                <th>Kategorie</th>
+                <th>Priorität</th>
+                <th>Verantwortlich</th>
+                <th>Zeitraum</th>
+                <th>Status</th>
+                <th>Fortschritt</th>
+                @if (!readOnly()) {
+                  <th style="width: 44px;"></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (task of filteredTasks(); track task.id) {
+                @let statusDef = getStatusDef(task['status']);
+                @let prio = getPriorityInfo(task['priority']);
+                @let progPct = Math.round(Number(task['progress'] ?? 0) * 100);
+                @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
+                @let dimReason = evalResult().dimmedMap.get(task.id);
+                <tr [class.is-dimmed]="!!dimReason">
+                  @if (!readOnly()) {
+                    <td>
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Auswählen: ' + task.title"
+                        [checked]="selectedIds().includes(task.id)"
+                        (change)="toggleRowSelection(task.id)"
+                      />
+                    </td>
+                  }
+                  <td>
                     <button
                       type="button"
-                      class="ws-task-title-btn"
+                      class="ws-check-btn"
+                      [class.is-checked]="statusDef.id === 'completed'"
+                      [disabled]="readOnly()"
+                      [title]="statusDef.id === 'completed' ? 'Als offen markieren' : 'Als erledigt markieren'"
+                      [attr.data-testid]="'tasks-toggle-done-' + task.id"
+                      (click)="toggleCompletion(task)"
+                    >
+                      {{ statusDef.id === 'completed' ? '✓' : '' }}
+                    </button>
+                  </td>
+                  <td>
+                    <span class="ws-mono">{{ task['wbs'] || task.id }}</span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="ws-btn-link"
+                      [class.is-struck]="statusDef.id === 'completed'"
                       [attr.data-testid]="'tasks-open-' + task.id"
                       (click)="taskSelect.emit(task.id)"
                     >
-                      <strong>{{ task.title }}</strong>
+                      {{ task.title }}
                     </button>
-                    @if (criticalIds().has(task.id)) {
-                      <span class="ws-chip ws-chip-critical">Kritisch</span>
+                    @if (task['locked']) {
+                      <span class="ws-pill-mini" title="Termin gesperrt">🔒</span>
                     }
-                    @if (task.locked) {
-                      <span class="ws-chip ws-chip-warn">Gesperrt</span>
+                    @if (dimReason) {
+                      <span class="kb-dim-tag">{{ dimReason }}</span>
                     }
-                  </div>
-                </td>
-                <td>{{ task.category || '–' }}</td>
-                <td class="ws-nowrap">{{ task.start }} → {{ task.end }}</td>
-                <td>{{ durationDays(task) }} T</td>
-                <td>{{ predecessorsFor(task.id) }}</td>
-                <td>
-                  <select
-                    class="ws-mini-select"
-                    [disabled]="readOnly()"
-                    [value]="task.status || 'not-started'"
-                    (change)="updateStatus(task.id, $any($event.target).value)"
-                  >
-                    <option value="not-started" [selected]="(task.status || 'not-started') === 'not-started'">Nicht gestartet</option>
-                    <option value="in-progress" [selected]="task.status === 'in-progress'">In Arbeit</option>
-                    <option value="blocked" [selected]="task.status === 'blocked'">Blockiert</option>
-                    <option value="completed" [selected]="task.status === 'completed'">Abgeschlossen</option>
-                  </select>
-                </td>
-                <td>
-                  <div class="ws-progress-cell">
-                    <span>{{ Math.round((task.progress ?? 0) * 100) }}%</span>
-                  </div>
-                </td>
-                <td class="ws-nowrap">
-                  @if (task.estimatedCost !== undefined || task.actualCost !== undefined) {
-                    {{ formatCurrency(task.estimatedCost ?? 0) }} / {{ formatCurrency(task.actualCost ?? 0) }}
-                  } @else {
-                    –
+                  </td>
+                  <td>
+                    <span class="ws-cat-pill">
+                      <span class="ws-dot" [style.background]="catColor"></span>
+                      {{ categoryLabel(task.category) }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                  </td>
+                  <td>
+                    <span class="ws-assignee-inline">
+                      @if (task['assignee'] || task.role) {
+                        <span class="kb-avatar" [style.background]="catColor">{{ getInitials(task['assignee'] || task.role) }}</span>
+                      }
+                      <span>{{ task['assignee'] || task.role || '—' }}</span>
+                    </span>
+                  </td>
+                  <td class="ws-mono">{{ task.start }} → {{ task.end }}</td>
+                  <td>
+                    <select
+                      class="kb-status-select"
+                      [disabled]="readOnly()"
+                      [style.background]="statusDef.softBg"
+                      [style.border-color]="statusDef.accent"
+                      [value]="statusDef.id"
+                      (change)="updateStatus(task, $any($event.target).value)"
+                    >
+                      @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
+                        <option [value]="opt.id" [selected]="statusDef.id === opt.id">{{ opt.label }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td>
+                    <div class="ws-prog-cell">
+                      <div class="kb-prog-track" style="width: 68px;">
+                        <div class="kb-prog-fill" [style.width.%]="progPct" [style.background]="catColor"></div>
+                      </div>
+                      <span class="ws-mono">{{ progPct }}%</span>
+                    </div>
+                  </td>
+                  @if (!readOnly()) {
+                    <td>
+                      <button
+                        type="button"
+                        class="ws-icon-danger-btn"
+                        title="Aufgabe löschen"
+                        (click)="deleteTask(task.id)"
+                      >
+                        🗑
+                      </button>
+                    </td>
                   }
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="9" class="ws-empty-col">Keine passenden Aufgaben gefunden.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="11" class="ws-muted">Keine passenden Aufgaben gefunden.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <!-- Cards Grid Layout (matches live Playground Cards view) -->
+        <div class="ws-tasks-card-grid">
+          @for (task of filteredTasks(); track task.id) {
+            @let statusDef = getStatusDef(task['status']);
+            @let prio = getPriorityInfo(task['priority']);
+            @let progPct = Math.round(Number(task['progress'] ?? 0) * 100);
+            @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
+            @let dimReason = evalResult().dimmedMap.get(task.id);
+            @let tags = getTaskTags(task);
+            <article
+              class="ws-task-card"
+              [class.is-dimmed]="!!dimReason"
+              [style.border-top-color]="catColor"
+              [attr.data-testid]="'task-grid-card-' + task.id"
+            >
+              <div class="ws-task-card-head">
+                <span class="ws-cat-pill">
+                  <span class="ws-dot" [style.background]="catColor"></span>
+                  {{ categoryLabel(task.category) }}
+                </span>
+                <div class="ws-task-card-badges">
+                  <span class="kb-wbs-pill">{{ task['wbs'] || task.id }}</span>
+                  <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                  <button
+                    type="button"
+                    class="ws-quick-done-btn"
+                    [class.is-done]="statusDef.id === 'completed'"
+                    [disabled]="readOnly()"
+                    (click)="toggleCompletion(task)"
+                  >
+                    {{ statusDef.id === 'completed' ? '✓ Erledigt' : 'Erledigen' }}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="ws-task-card-title"
+                [class.is-struck]="statusDef.id === 'completed'"
+                [attr.data-testid]="'tasks-open-' + task.id"
+                (click)="taskSelect.emit(task.id)"
+              >
+                {{ task.title }}
+              </button>
+
+              <div class="kb-card-meta">
+                <span class="kb-dates">{{ task.start }} → {{ task.end }}</span>
+                @if (task['assignee'] || task.role) {
+                  <span class="kb-assignee">
+                    <span class="kb-avatar" [style.background]="catColor">{{ getInitials(task['assignee'] || task.role) }}</span>
+                    <span>{{ task['assignee'] || task.role }}</span>
+                  </span>
+                }
+              </div>
+
+              @if (statusDef.id === 'completed') {
+                <div class="kb-complete-badge">✓ Abgeschlossen</div>
+              } @else {
+                <div class="kb-prog-row">
+                  <div class="kb-prog-track">
+                    <div class="kb-prog-fill" [style.width.%]="progPct" [style.background]="catColor"></div>
+                  </div>
+                  <span class="kb-prog-pct">{{ progPct }}%</span>
+                </div>
+              }
+
+              @if (tags.length > 0) {
+                <div class="kb-tags-row">
+                  @for (tg of tags.slice(0, 4); track tg) {
+                    <span class="kb-tag-pill">#{{ tg }}</span>
+                  }
+                </div>
+              }
+
+              <div class="ws-task-card-foot">
+                <select
+                  class="kb-status-select"
+                  [disabled]="readOnly()"
+                  [style.background]="statusDef.softBg"
+                  [style.border-color]="statusDef.accent"
+                  [value]="statusDef.id"
+                  (change)="updateStatus(task, $any($event.target).value)"
+                >
+                  @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
+                    <option [value]="opt.id" [selected]="statusDef.id === opt.id">● {{ opt.label }}</option>
+                  }
+                </select>
+                @if (!readOnly()) {
+                  <button type="button" class="ws-icon-danger-btn" title="Löschen" (click)="deleteTask(task.id)">
+                    🗑
+                  </button>
+                }
+              </div>
+            </article>
+          } @empty {
+            <p class="ws-muted">Keine passenden Aufgaben gefunden.</p>
+          }
+        </div>
+      }
     </section>
   `
 })
@@ -123,99 +394,161 @@ export class TasksViewComponent {
   readonly readOnly = input<boolean>(false);
   readonly planChange = output<ProjectPlan>();
   readonly taskSelect = output<string>();
+  readonly addTaskRequest = output<void>();
 
-  readonly Math = Math;
+  protected readonly Math = Math;
+  protected readonly Number = Number;
+  protected readonly WORKFLOW_STATUS_DEFS = WORKFLOW_STATUS_DEFS;
+  protected readonly getStatusDef = getStatusDef;
+  protected readonly getPriorityInfo = getPriorityInfo;
+  protected readonly getInitials = getInitials;
+  protected readonly getTaskTags = getTaskTags;
+
+  private readonly filterService = inject(WorkspaceFilterService);
+
   readonly query = signal('');
-  readonly selectedCategory = signal('all');
-
-  readonly categories = computed(() => {
-    const set = new Set<string>();
-    for (const t of this.plan().tasks) {
-      if (t.category) set.add(t.category);
-    }
-    return Array.from(set);
-  });
-
-  private lastPlanId: string | null = null;
+  readonly selectedCategory = signal<string>('all');
+  readonly layoutMode = signal<'table' | 'cards'>('table');
+  readonly showLeveling = signal(false);
+  readonly selectedIds = signal<string[]>([]);
+  private lastPlanId = '';
 
   constructor() {
     effect(() => {
-      const currentPlan = this.plan();
-      const cats = this.categories();
-      if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
+      const id = this.plan().id;
+      if (this.lastPlanId && this.lastPlanId !== id) {
         this.selectedCategory.set('all');
         this.query.set('');
-      } else {
-        const activeCat = this.selectedCategory();
-        if (activeCat !== 'all' && !cats.includes(activeCat)) {
-          this.selectedCategory.set('all');
-        }
+        this.selectedIds.set([]);
       }
-      this.lastPlanId = currentPlan.id;
+      this.lastPlanId = id;
     });
   }
 
-  readonly criticalIds = computed(() => {
-    const jantt = toJantt(this.plan());
+  protected readonly criticalIds = computed<ReadonlySet<string>>(() => {
     try {
-      const cpm = calculateCriticalPath(jantt.tasks, {
-        defaultGapDays: this.plan().meta.defaultGapDays ?? 1,
-        targetDate: this.plan().meta.end
-      });
-      return cpm.criticalTaskIds;
+      const jd = toJantt(this.plan());
+      return calculateCriticalPath(jd.tasks, { defaultGapDays: jd.meta?.defaultGapDays ?? 1 }).criticalTaskIds;
     } catch {
-      return new Set<string>();
+      return new Set();
     }
   });
 
-  readonly filteredTasks = computed(() => {
+  protected readonly evalResult = computed(() =>
+    this.filterService.evaluateTasks(this.plan(), this.criticalIds())
+  );
+
+  readonly categoryEntries = computed(() => {
+    const cats = this.plan().categories ?? {};
+    return Object.entries(cats).map(([key, val]) => ({
+      key,
+      label: val.label || key,
+      color: val.color
+    }));
+  });
+
+  readonly completedCount = computed(
+    () => this.plan().tasks.filter((t) => normalizeWorkflowStatus(t['status']) === 'completed').length
+  );
+
+  readonly inProgressCount = computed(
+    () => this.plan().tasks.filter((t) => normalizeWorkflowStatus(t['status']) === 'in-progress').length
+  );
+
+  readonly filteredTasks = computed<ProjectTask[]>(() => {
     const q = this.query().trim().toLowerCase();
     const cat = this.selectedCategory();
-    return this.plan().tasks.filter((t) => {
+    return this.evalResult().visibleTasks.filter((t) => {
       if (cat !== 'all' && t.category !== cat) return false;
       if (!q) return true;
-      return (
-        t.id.toLowerCase().includes(q) ||
-        t.title.toLowerCase().includes(q) ||
-        (t.category ?? '').toLowerCase().includes(q) ||
-        (t.assignee ?? '').toLowerCase().includes(q)
-      );
+      const hay = `${t.id} ${t['wbs'] ?? ''} ${t.title} ${t['assignee'] ?? ''} ${t.category ?? ''}`.toLowerCase();
+      return hay.includes(q);
     });
   });
 
-  durationDays(task: ProjectTask): number {
-    const s = Date.parse(`${task.start}T00:00:00Z`);
-    const e = Date.parse(`${task.end}T00:00:00Z`);
-    if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return 0;
-    return Math.round((e - s) / 86_400_000) + 1;
+  readonly allVisibleSelected = computed(() => {
+    const vis = this.filteredTasks();
+    if (vis.length === 0) return false;
+    const sel = new Set(this.selectedIds());
+    return vis.every((t) => sel.has(t.id));
+  });
+
+  categoryLabel(key?: string): string {
+    if (!key) return 'Allgemein';
+    return this.plan().categories?.[key]?.label ?? key;
   }
 
-  predecessorsFor(taskId: string): string {
-    const preds = this.plan().links.filter((l) => l.target === taskId).map((l) => l.source);
-    return preds.length > 0 ? preds.join(', ') : '–';
+  toggleCompletion(task: ProjectTask): void {
+    if (this.readOnly()) return;
+    const isDone = normalizeWorkflowStatus(task['status']) === 'completed';
+    const nextStatus = isDone ? 'in-progress' : 'completed';
+    this.updateStatus(task, nextStatus);
   }
 
-  formatCurrency(value: number): string {
-    return `${value.toLocaleString('de-AT')} €`;
-  }
-
-  updateStatus(taskId: string, nextStatus: string): void {
+  updateStatus(task: ProjectTask, nextStatus: string): void {
     if (this.readOnly()) return;
     const draft = structuredClone(this.plan());
-    const t = draft.tasks.find((item) => item.id === taskId);
-    if (!t) return;
-    t.status = nextStatus;
-    if (nextStatus === 'not-started') {
-      t.progress = 0;
-    } else if (nextStatus === 'completed') {
-      t.progress = 1;
-    } else if (nextStatus === 'in-progress') {
-      if (!t.progress || t.progress === 0) {
-        t.progress = 0.25;
-      } else if (t.progress >= 1) {
-        t.progress = 0.5;
-      }
+    draft.tasks = draft.tasks.map((t) => (t.id === task.id ? applyStatusToTask(t, nextStatus) : t));
+    this.planChange.emit(draft);
+  }
+
+  deleteTask(taskId: string): void {
+    if (this.readOnly()) return;
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.filter((t) => t.id !== taskId);
+    draft.links = draft.links.filter((l) => l.source !== taskId && l.target !== taskId);
+    this.selectedIds.update((ids) => ids.filter((id) => id !== taskId));
+    this.planChange.emit(draft);
+  }
+
+  toggleRowSelection(taskId: string): void {
+    this.selectedIds.update((ids) =>
+      ids.includes(taskId) ? ids.filter((id) => id !== taskId) : [...ids, taskId]
+    );
+  }
+
+  toggleSelectAll(): void {
+    if (this.allVisibleSelected()) {
+      this.selectedIds.set([]);
+    } else {
+      this.selectAllVisible();
     }
+  }
+
+  selectAllVisible(): void {
+    this.selectedIds.set(this.filteredTasks().map((t) => t.id));
+  }
+
+  bulkSetStatus(rawStatus: string): void {
+    if (!rawStatus || this.readOnly()) return;
+    const sel = new Set(this.selectedIds());
+    if (sel.size === 0) return;
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.map((t) => (sel.has(t.id) ? applyStatusToTask(t, rawStatus) : t));
+    this.planChange.emit(draft);
+  }
+
+  bulkShiftDates(deltaDays: number): void {
+    if (this.readOnly()) return;
+    const sel = new Set(this.selectedIds());
+    if (sel.size === 0) return;
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.map((t) =>
+      sel.has(t.id) && !t['locked']
+        ? { ...t, start: addDays(t.start, deltaDays), end: addDays(t.end, deltaDays) }
+        : t
+    );
+    this.planChange.emit(draft);
+  }
+
+  bulkDelete(): void {
+    if (this.readOnly()) return;
+    const sel = new Set(this.selectedIds());
+    if (sel.size === 0) return;
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.filter((t) => !sel.has(t.id));
+    draft.links = draft.links.filter((l) => !sel.has(l.source) && !sel.has(l.target));
+    this.selectedIds.set([]);
     this.planChange.emit(draft);
   }
 }

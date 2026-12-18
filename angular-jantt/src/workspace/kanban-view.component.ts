@@ -1,108 +1,286 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import type { ProjectPlan, ProjectTask } from 'ngx-jantt';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { calculateCriticalPath } from '@jantt/core';
+import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import {
+  CORE_WORKFLOW_STATUSES,
+  WORKFLOW_STATUS_DEFS,
+  applyStatusToTask,
+  getInitials,
+  getPriorityInfo,
+  getStatusDef,
+  getTaskTags,
+  normalizeWorkflowStatus,
+  type TaskWorkflowStatus
+} from './board-statuses';
+import { WorkspaceFilterService } from './workspace-filter.service';
 
-interface KanbanColumnDef {
-  id: 'not-started' | 'in-progress' | 'blocked' | 'completed';
-  label: string;
-  accent: string;
+type SortField = 'priority' | 'start' | 'end' | 'wbs' | 'assignee' | 'progress' | 'title';
+interface SortRule {
+  field: SortField;
+  dir: 'asc' | 'desc';
 }
 
-const COLUMNS: KanbanColumnDef[] = [
-  { id: 'not-started', label: 'Nicht gestartet', accent: '#64748B' },
-  { id: 'in-progress', label: 'In Arbeit', accent: '#036A9E' },
-  { id: 'blocked', label: 'Blockiert', accent: '#B42335' },
-  { id: 'completed', label: 'Abgeschlossen', accent: '#059669' }
-];
+const SORT_FIELD_LABELS: Record<SortField, string> = {
+  priority: 'Priorität',
+  start: 'Startdatum',
+  end: 'Enddatum',
+  wbs: 'WBS',
+  assignee: 'Verantwortlich',
+  progress: 'Fortschritt',
+  title: 'Aufgabe'
+};
 
 @Component({
   selector: 'app-kanban-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ws-kanban" data-testid="ws-kanban-view">
-      @for (col of columns; track col.id) {
-        <section
-          class="ws-kanban-col"
-          [class.is-drag-over]="dragOverCol() === col.id"
-          [attr.data-testid]="'kanban-col-' + col.id"
-          (dragover)="onDragOver($event, col.id)"
-          (dragleave)="onDragLeave($event, col.id)"
-          (drop)="onDrop($event, col.id)"
-        >
-          <header class="ws-kanban-col-head">
-            <span class="ws-kanban-dot" [style.background]="col.accent"></span>
-            <h3>{{ col.label }}</h3>
-            <span class="ws-kanban-count">{{ tasksByStatus()[col.id].length }}</span>
-          </header>
-
-          <div class="ws-kanban-cards">
-            @for (task of tasksByStatus()[col.id]; track task.id) {
-              <article
-                class="ws-kanban-card"
-                [attr.draggable]="!readOnly()"
-                [attr.data-testid]="'kanban-card-' + task.id"
-                (dragstart)="onDragStart($event, task.id)"
+    <section class="kb-shell" data-testid="ws-kanban-view">
+      <!-- Multi-Rule Sort Bar & Workflow Mode Toggle -->
+      <div class="kb-sort-bar">
+        <div class="kb-sort-left">
+          <span class="kb-sort-label">⇅ SORTIERUNG:</span>
+          @for (rule of sortRules(); track $index; let i = $index) {
+            <div class="kb-sort-chip" [attr.data-testid]="'kanban-sort-chip-' + i">
+              <select
+                class="kb-sort-select"
+                [attr.aria-label]="'Sortierfeld ' + (i + 1)"
+                (change)="updateSortField(i, $any($event.target).value)"
               >
-                <div class="ws-kanban-card-bar" [style.background]="task.color || col.accent"></div>
-                <div class="ws-kanban-card-body">
-                  <div class="ws-kanban-card-top">
-                    <span class="ws-mono-id">{{ task.id }}</span>
-                    @if (task.locked) {
-                      <span class="ws-chip ws-chip-warn">Gesperrt</span>
-                    }
-                  </div>
+                @for (opt of sortFieldKeys; track opt) {
+                  <option [value]="opt" [selected]="rule.field === opt">{{ sortLabels[opt] }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                class="kb-sort-dir-btn"
+                title="Richtung umkehren"
+                (click)="toggleSortDir(i)"
+              >
+                {{ rule.dir === 'asc' ? '↑' : '↓' }}
+              </button>
+              @if (sortRules().length > 1) {
+                <button type="button" class="kb-sort-del-btn" title="Regel entfernen" (click)="removeSortRule(i)">
+                  ×
+                </button>
+              }
+            </div>
+          }
+          @if (sortRules().length < 4) {
+            <button
+              type="button"
+              class="kb-sort-add-btn"
+              data-testid="kanban-add-sort"
+              (click)="addSortRule()"
+            >
+              + Sortierung
+            </button>
+          }
+        </div>
+
+        <div class="kb-sort-right">
+          <span class="kb-col-mode-label">Spalten:</span>
+          <div class="ws-seg-group" role="group" aria-label="Kanban-Spaltenmodus">
+            <button
+              type="button"
+              class="ws-seg-btn"
+              [class.is-active]="!showAllWorkflowCols()"
+              data-testid="kanban-mode-core"
+              (click)="showAllWorkflowCols.set(false)"
+            >
+              Standard (4)
+            </button>
+            <button
+              type="button"
+              class="ws-seg-btn"
+              [class.is-active]="showAllWorkflowCols()"
+              data-testid="kanban-mode-all"
+              (click)="showAllWorkflowCols.set(true)"
+            >
+              Alle Workflow (11)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanban Columns Strip -->
+      <div class="kb-board">
+        @for (col of columns(); track col.id) {
+          @let colTasks = tasksForColumn(col.id);
+          @let wipLimit = wipLimits()[col.id] ?? 0;
+          @let isOverWip = wipLimit > 0 && colTasks.length > wipLimit;
+          <div
+            class="kb-col"
+            [class.is-drop-target]="dragOverStatus() === col.id"
+            [attr.data-testid]="'kanban-col-' + col.id"
+            (dragover)="onDragOver($event, col.id)"
+            (dragleave)="onDragLeave($event, col.id)"
+            (drop)="onDrop($event, col.id)"
+          >
+            <header class="kb-col-head">
+              <div class="kb-col-title-wrap">
+                <span class="ws-dot" [style.background]="col.accent"></span>
+                <span class="kb-col-title">{{ col.shortLabel }}</span>
+              </div>
+              <div class="kb-col-actions">
+                <button
+                  type="button"
+                  class="kb-wip-btn"
+                  [class.is-over]="isOverWip"
+                  [title]="wipLimit > 0 ? 'WIP-Limit bearbeiten (aktuell ' + wipLimit + ')' : 'WIP-Limit festlegen'"
+                  (click)="editWipLimit(col.id, wipLimit)"
+                >
+                  {{ colTasks.length }}@if (wipLimit > 0) {/{{ wipLimit }}}
+                </button>
+                @if (!readOnly()) {
                   <button
                     type="button"
-                    class="ws-kanban-card-title ws-task-title-btn"
-                    [attr.data-testid]="'kanban-open-' + task.id"
-                    (click)="taskSelect.emit(task.id)"
+                    class="kb-quick-add-btn"
+                    title="Aufgabe in dieser Spalte anlegen"
+                    [attr.data-testid]="'kanban-add-' + col.id"
+                    (click)="quickAdd.emit(col.id)"
                   >
-                    {{ task.title }}
+                    +
                   </button>
-                  <div class="ws-kanban-card-meta">
-                    <span>{{ task.start }} → {{ task.end }}</span>
-                    @if (task.assignee) {
-                      <span>· {{ task.assignee }}</span>
+                }
+              </div>
+            </header>
+
+            <div class="kb-cards">
+              @if (dragOverStatus() === col.id) {
+                <div class="kb-drop-slot">Hier ablegen → {{ col.label }}</div>
+              }
+              @for (task of colTasks; track task.id) {
+                @let statusDef = getStatusDef(task['status']);
+                @let prio = getPriorityInfo(task['priority']);
+                @let progPct = Math.round((Number(task['progress'] ?? 0)) * 100);
+                @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
+                @let dimReason = evalResult().dimmedMap.get(task.id);
+                @let tags = getTaskTags(task);
+                <article
+                  class="kb-card"
+                  [class.is-dimmed]="!!dimReason"
+                  [class.is-dragging]="draggingId() === task.id"
+                  [style.border-left-color]="catColor"
+                  [attr.draggable]="!readOnly() && editingTitleTaskId() !== task.id"
+                  [attr.data-testid]="'kanban-card-' + task.id"
+                  (dragstart)="onDragStart($event, task.id)"
+                  (dragend)="onDragEnd()"
+                >
+                  <!-- Top Row -->
+                  <div class="kb-card-top">
+                    <div class="kb-card-cat">
+                      <span class="ws-dot" [style.background]="catColor"></span>
+                      <span class="kb-cat-label">{{ categoryLabel(task.category) }}</span>
+                    </div>
+                    <div class="kb-card-badges">
+                      @if (dimReason) {
+                        <span class="kb-dim-tag">{{ dimReason }}</span>
+                      }
+                      <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                      @if (task['locked']) {
+                        <span class="kb-lock-badge" title="Termin gesperrt">🔒</span>
+                      }
+                      <button
+                        type="button"
+                        class="kb-open-btn"
+                        title="Aufgabendetails öffnen"
+                        [attr.data-testid]="'kanban-open-' + task.id"
+                        (click)="taskSelect.emit(task.id)"
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Title Row with WBS + Inline Edit -->
+                  <div class="kb-card-title-row">
+                    <span class="kb-wbs-pill">{{ task['wbs'] || task.id }}</span>
+                    @if (editingTitleTaskId() === task.id && !readOnly()) {
+                      <input
+                        type="text"
+                        class="kb-inline-title-input"
+                        [value]="inlineTitleDraft()"
+                        (input)="inlineTitleDraft.set($any($event.target).value)"
+                        (keydown.enter)="commitInlineTitle(task)"
+                        (keydown.escape)="editingTitleTaskId.set(null)"
+                        (blur)="commitInlineTitle(task)"
+                        autofocus
+                      />
+                    } @else {
+                      <button
+                        type="button"
+                        class="kb-card-title-btn"
+                        title="Klicken zum Umbenennen (oder › für Details)"
+                        (click)="startInlineTitle(task)"
+                      >
+                        {{ task.title }}
+                      </button>
                     }
                   </div>
-                  @if (typeof task.progress === 'number') {
-                    <div class="ws-progress-track">
-                      <div
-                        class="ws-progress-fill"
-                        [style.width.%]="Math.round(task.progress * 100)"
-                        [style.background]="task.color || col.accent"
-                      ></div>
+
+                  <!-- Meta Row: Dates & Assignee Avatar -->
+                  <div class="kb-card-meta">
+                    <span class="kb-dates">{{ task.start }} → {{ task.end }}</span>
+                    @if (task['assignee']) {
+                      <span class="kb-assignee" [title]="String(task['assignee'])">
+                        <span class="kb-avatar" [style.background]="catColor">{{ getInitials(task['assignee']) }}</span>
+                        <span class="kb-assignee-name">{{ task['assignee'] }}</span>
+                      </span>
+                    }
+                  </div>
+
+                  <!-- Progress / Complete Row -->
+                  @if (statusDef.id === 'completed') {
+                    <div class="kb-complete-badge">✓ Abgeschlossen</div>
+                  } @else {
+                    <div class="kb-prog-row">
+                      <div class="kb-prog-track">
+                        <div class="kb-prog-fill" [style.width.%]="progPct" [style.background]="catColor"></div>
+                      </div>
+                      <span class="kb-prog-pct">{{ progPct }}%</span>
                     </div>
                   }
-                  @if (!readOnly()) {
-                    <div class="ws-kanban-card-actions">
-                      <label class="sr-only" [attr.for]="'kanban-status-' + task.id">Status</label>
-                      <select
-                        [id]="'kanban-status-' + task.id"
-                        class="ws-mini-select"
-                        [value]="normalizeStatus(task.status)"
-                        (change)="moveTask(task.id, $any($event.target).value)"
-                      >
-                        @for (opt of columns; track opt.id) {
-                          <option
-                            [value]="opt.id"
-                            [selected]="normalizeStatus(task.status) === opt.id"
-                          >
-                            {{ opt.label }}
-                          </option>
-                        }
-                      </select>
+
+                  <!-- Tags Row -->
+                  @if (tags.length > 0) {
+                    <div class="kb-tags-row">
+                      @for (tg of tags.slice(0, 4); track tg) {
+                        <span class="kb-tag-pill">#{{ tg }}</span>
+                      }
+                      @if (tags.length > 4) {
+                        <span class="kb-tag-pill">+{{ tags.length - 4 }}</span>
+                      }
                     </div>
                   }
-                </div>
-              </article>
-            } @empty {
-              <p class="ws-empty-col">Keine Aufgaben</p>
-            }
+
+                  <!-- Footer Status Select -->
+                  <div class="kb-card-footer">
+                    <select
+                      class="kb-status-select"
+                      [id]="'kanban-status-' + task.id"
+                      [disabled]="readOnly()"
+                      [style.background]="statusDef.softBg"
+                      [style.border-color]="statusDef.accent"
+                      [value]="statusDef.id"
+                      (change)="changeStatus(task, $any($event.target).value)"
+                    >
+                      @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
+                        <option [value]="opt.id" [selected]="statusDef.id === opt.id">
+                          ● {{ opt.label }}
+                        </option>
+                      }
+                    </select>
+                  </div>
+                </article>
+              } @empty {
+                <div class="kb-empty">Keine Aufgaben in dieser Spalte</div>
+              }
+            </div>
           </div>
-        </section>
-      }
-    </div>
+        }
+      </div>
+    </section>
   `
 })
 export class KanbanViewComponent {
@@ -110,87 +288,192 @@ export class KanbanViewComponent {
   readonly readOnly = input<boolean>(false);
   readonly planChange = output<ProjectPlan>();
   readonly taskSelect = output<string>();
+  readonly quickAdd = output<TaskWorkflowStatus>();
 
-  readonly columns = COLUMNS;
-  readonly Math = Math;
-  readonly dragOverCol = signal<string | null>(null);
-  private draggingTaskId: string | null = null;
+  protected readonly Math = Math;
+  protected readonly Number = Number;
+  protected readonly String = String;
+  protected readonly WORKFLOW_STATUS_DEFS = WORKFLOW_STATUS_DEFS;
+  protected readonly getStatusDef = getStatusDef;
+  protected readonly getPriorityInfo = getPriorityInfo;
+  protected readonly getInitials = getInitials;
+  protected readonly getTaskTags = getTaskTags;
+  protected readonly sortLabels = SORT_FIELD_LABELS;
+  protected readonly sortFieldKeys: SortField[] = ['priority', 'start', 'end', 'wbs', 'assignee', 'progress', 'title'];
 
-  readonly tasksByStatus = computed(() => {
-    const grouped: Record<KanbanColumnDef['id'], ProjectTask[]> = {
-      'not-started': [],
-      'in-progress': [],
-      blocked: [],
-      completed: []
-    };
-    for (const task of this.plan().tasks) {
-      grouped[this.normalizeStatus(task.status)].push(task);
+  private readonly filterService = inject(WorkspaceFilterService);
+
+  readonly showAllWorkflowCols = signal(false);
+  readonly sortRules = signal<SortRule[]>([
+    { field: 'priority', dir: 'desc' },
+    { field: 'start', dir: 'asc' }
+  ]);
+  readonly draggingId = signal<string | null>(null);
+  readonly dragOverStatus = signal<TaskWorkflowStatus | null>(null);
+  readonly editingTitleTaskId = signal<string | null>(null);
+  readonly inlineTitleDraft = signal('');
+
+  protected readonly criticalIds = computed<ReadonlySet<string>>(() => {
+    try {
+      const jd = toJantt(this.plan());
+      return calculateCriticalPath(jd.tasks, { defaultGapDays: jd.meta?.defaultGapDays ?? 1 }).criticalTaskIds;
+    } catch {
+      return new Set();
     }
-    return grouped;
   });
 
-  normalizeStatus(raw: string | undefined): KanbanColumnDef['id'] {
-    if (raw === 'in-progress' || raw === 'blocked' || raw === 'completed') {
-      return raw;
+  protected readonly evalResult = computed(() =>
+    this.filterService.evaluateTasks(this.plan(), this.criticalIds())
+  );
+
+  protected readonly columns = computed(() =>
+    this.showAllWorkflowCols() ? WORKFLOW_STATUS_DEFS : CORE_WORKFLOW_STATUSES
+  );
+
+  protected readonly wipLimits = computed<Record<string, number>>(() => {
+    const raw = (this.plan().meta as Record<string, unknown>)['kanbanWipLimits'];
+    return raw && typeof raw === 'object' ? (raw as Record<string, number>) : {};
+  });
+
+  tasksForColumn(colId: TaskWorkflowStatus): ProjectTask[] {
+    const tasks = this.evalResult().visibleTasks.filter(
+      (t) => normalizeWorkflowStatus(t['status']) === colId
+    );
+    const rules = this.sortRules();
+    return [...tasks].sort((a, b) => {
+      for (const r of rules) {
+        const cmp = this.compareByField(a, b, r.field);
+        if (cmp !== 0) return r.dir === 'asc' ? cmp : -cmp;
+      }
+      return a.id.localeCompare(b.id);
+    });
+  }
+
+  private compareByField(a: ProjectTask, b: ProjectTask, field: SortField): number {
+    switch (field) {
+      case 'priority':
+        return getPriorityInfo(a['priority']).rank - getPriorityInfo(b['priority']).rank;
+      case 'start':
+        return a.start.localeCompare(b.start);
+      case 'end':
+        return a.end.localeCompare(b.end);
+      case 'wbs':
+        return String(a['wbs'] ?? a.id).localeCompare(String(b['wbs'] ?? b.id), 'de', { numeric: true });
+      case 'assignee':
+        return String(a['assignee'] ?? '').localeCompare(String(b['assignee'] ?? ''), 'de');
+      case 'progress':
+        return Number(a['progress'] ?? 0) - Number(b['progress'] ?? 0);
+      case 'title':
+        return a.title.localeCompare(b.title, 'de');
     }
-    return 'not-started';
+  }
+
+  categoryLabel(categoryKey?: string): string {
+    if (!categoryKey) return 'Allgemein';
+    return this.plan().categories?.[categoryKey]?.label ?? categoryKey;
+  }
+
+  updateSortField(index: number, nextField: string): void {
+    const field = nextField as SortField;
+    this.sortRules.update((rules) =>
+      rules.map((r, i) => (i === index ? { ...r, field } : r))
+    );
+  }
+
+  toggleSortDir(index: number): void {
+    this.sortRules.update((rules) =>
+      rules.map((r, i) => (i === index ? { ...r, dir: r.dir === 'asc' ? 'desc' : 'asc' } : r))
+    );
+  }
+
+  removeSortRule(index: number): void {
+    this.sortRules.update((rules) => (rules.length <= 1 ? rules : rules.filter((_, i) => i !== index)));
+  }
+
+  addSortRule(): void {
+    const cur = this.sortRules();
+    if (cur.length >= 4) return;
+    const used = new Set(cur.map((r) => r.field));
+    const next = this.sortFieldKeys.find((f) => !used.has(f)) ?? 'end';
+    this.sortRules.set([...cur, { field: next, dir: 'asc' }]);
+  }
+
+  editWipLimit(colId: TaskWorkflowStatus, current: number): void {
+    if (this.readOnly() || typeof window === 'undefined') return;
+    const inputVal = window.prompt(
+      `WIP-Limit für Spalte "${colId}" (0 = kein Limit):`,
+      String(current)
+    );
+    if (inputVal === null) return;
+    const parsed = Math.max(0, Math.min(99, Math.round(Number(inputVal) || 0)));
+    const draft = structuredClone(this.plan());
+    const meta = draft.meta as Record<string, unknown>;
+    const limits = { ...((meta['kanbanWipLimits'] as Record<string, number>) ?? {}) };
+    if (parsed === 0) delete limits[colId];
+    else limits[colId] = parsed;
+    meta['kanbanWipLimits'] = limits;
+    this.planChange.emit(draft);
+  }
+
+  startInlineTitle(task: ProjectTask): void {
+    if (this.readOnly()) {
+      this.taskSelect.emit(task.id);
+      return;
+    }
+    this.editingTitleTaskId.set(task.id);
+    this.inlineTitleDraft.set(task.title);
+  }
+
+  commitInlineTitle(task: ProjectTask): void {
+    const nextTitle = this.inlineTitleDraft().trim();
+    this.editingTitleTaskId.set(null);
+    if (!nextTitle || nextTitle === task.title || this.readOnly()) return;
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.map((t) => (t.id === task.id ? { ...t, title: nextTitle } : t));
+    this.planChange.emit(draft);
+  }
+
+  changeStatus(task: ProjectTask, nextStatus: string): void {
+    if (this.readOnly()) return;
+    const status = normalizeWorkflowStatus(nextStatus);
+    const draft = structuredClone(this.plan());
+    draft.tasks = draft.tasks.map((t) => (t.id === task.id ? applyStatusToTask(t, status) : t));
+    this.planChange.emit(draft);
   }
 
   onDragStart(event: DragEvent, taskId: string): void {
     if (this.readOnly()) return;
-    this.draggingTaskId = taskId;
+    this.draggingId.set(taskId);
     event.dataTransfer?.setData('text/plain', taskId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
   }
 
-  onDragOver(event: DragEvent, colId: string): void {
+  onDragOver(event: DragEvent, status: TaskWorkflowStatus): void {
     if (this.readOnly()) return;
     event.preventDefault();
-    this.dragOverCol.set(colId);
+    this.dragOverStatus.set(status);
   }
 
-  onDragLeave(event: DragEvent, colId: string): void {
+  onDragLeave(event: DragEvent, status: TaskWorkflowStatus): void {
     const current = event.currentTarget as HTMLElement | null;
     const related = event.relatedTarget as Node | null;
-    if (current && related && current.contains(related)) {
-      return;
-    }
-    if (this.dragOverCol() === colId) {
-      this.dragOverCol.set(null);
-    }
+    if (current && related && current.contains(related)) return;
+    if (this.dragOverStatus() === status) this.dragOverStatus.set(null);
   }
 
-  onDrop(event: DragEvent, targetStatus: KanbanColumnDef['id']): void {
+  onDrop(event: DragEvent, status: TaskWorkflowStatus): void {
     event.preventDefault();
-    this.dragOverCol.set(null);
-    if (this.readOnly()) return;
-    const taskId = this.draggingTaskId || event.dataTransfer?.getData('text/plain');
-    this.draggingTaskId = null;
-    if (taskId) {
-      this.moveTask(taskId, targetStatus);
-    }
+    this.dragOverStatus.set(null);
+    const id = this.draggingId() || event.dataTransfer?.getData('text/plain');
+    this.draggingId.set(null);
+    if (!id || this.readOnly()) return;
+    const task = this.plan().tasks.find((t) => t.id === id);
+    if (!task || normalizeWorkflowStatus(task['status']) === status) return;
+    this.changeStatus(task, status);
   }
 
-  moveTask(taskId: string, nextStatus: KanbanColumnDef['id']): void {
-    if (this.readOnly()) return;
-    const current = this.plan();
-    const target = current.tasks.find((t) => t.id === taskId);
-    if (!target || this.normalizeStatus(target.status) === nextStatus) return;
-
-    const draft = structuredClone(current);
-    const task = draft.tasks.find((t) => t.id === taskId);
-    if (!task) return;
-    task.status = nextStatus;
-    if (nextStatus === 'not-started') {
-      task.progress = 0;
-    } else if (nextStatus === 'completed') {
-      task.progress = 1;
-    } else if (nextStatus === 'in-progress') {
-      if (!task.progress || task.progress === 0) {
-        task.progress = 0.25;
-      } else if (task.progress >= 1) {
-        task.progress = 0.5;
-      }
-    }
-    this.planChange.emit(draft);
+  onDragEnd(): void {
+    this.draggingId.set(null);
+    this.dragOverStatus.set(null);
   }
 }

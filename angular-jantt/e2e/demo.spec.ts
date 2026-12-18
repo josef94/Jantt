@@ -196,4 +196,60 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
     await expect(page.getByTestId('ws-json-readonly')).toBeVisible();
     await expect(page.getByTestId('ws-json-error')).toHaveCount(0);
   });
+
+  test('D7. Playground-Parität: Canvas + Radar, Kanban-11 & Sortierung, Cards & Leveling, Advanced PM, Notizen & Ctrl+K', async ({ page }) => {
+    await page.goto(`${DEMO_URL}/?plan=anden-seilbahn&view=kanban&theme=swiss-light`);
+    await page.getByTestId('demo-reset').click();
+
+    // 1. Kanban: Multi-Sort bar, 11-column mode & inline title edit
+    await expect(page.getByTestId('kanban-sort-chip-0')).toBeVisible();
+    await page.getByTestId('kanban-mode-all').click();
+    await expect(page.getByTestId('kanban-col-waiting')).toBeVisible();
+    await page.getByTestId('kanban-mode-core').click();
+
+    // 2. Canvas view + Radar Minimap + Critical Path toggle
+    await page.getByTestId('ws-tab-canvas').click();
+    await expect(page.getByTestId('ws-canvas-view')).toBeVisible();
+    await expect(page.locator('.ws-main-canvas')).toBeVisible();
+    await expect(page.getByTestId('ws-canvas-radar')).toBeVisible();
+    await page.getByTestId('canvas-toggle-radar').click();
+    await expect(page.getByTestId('ws-canvas-radar')).toHaveCount(0);
+
+    // 3. Tasks: Cards view + Resource Leveling preview panel
+    await page.getByTestId('ws-tab-tasks').click();
+    await page.getByTestId('tasks-layout-cards').click();
+    await expect(page.getByTestId('task-grid-card-A01')).toBeVisible();
+    await page.getByTestId('tasks-toggle-leveling').click();
+    await expect(page.getByTestId('ws-leveling-panel')).toBeVisible();
+    await page.getByTestId('leveling-preview-btn').click();
+    await expect(page.getByTestId('ws-leveling-preview')).toBeVisible();
+
+    // 4. Health & PM: Essential -> Advanced PM (EVM S-Curve & DCMA Audit)
+    await page.getByTestId('ws-tab-analytics').click();
+    await page.getByTestId('analytics-mode-advanced').click();
+    await expect(page.getByTestId('analytics-advanced-panel')).toBeVisible();
+    await expect(page.getByTestId('analytics-scurve')).toBeVisible();
+
+    // 5. Notes: 2-pane sidebar, create note & Markdown preview with mentions
+    await page.getByTestId('ws-tab-notes').click();
+    await expect(page.getByTestId('note-item-anden-note-1')).toBeVisible();
+    await page.getByTestId('notes-new-btn').click();
+    await page.getByTestId('notes-body-textarea').fill('**Prüfung** mit /A01 und @Bauleitung');
+    await page.getByTestId('notes-preview-toggle').click();
+    await expect(page.getByTestId('notes-markdown-preview')).toContainText('/A01');
+
+    // 6. Global Focus Filter (Dim vs Hide) & Command Palette (Ctrl+K)
+    await page.getByTestId('ws-tab-kanban').click();
+    await page.getByTestId('ws-global-search').fill('Windenantrieb');
+    await expect(page.getByTestId('kanban-card-A01')).toHaveClass(/is-dimmed/);
+    await page.getByTestId('ws-focus-mode-toggle').click();
+    await expect(page.getByTestId('kanban-card-A01')).toHaveCount(0);
+    await page.getByTestId('ws-clear-filters').click();
+    await expect(page.getByTestId('kanban-card-A01')).toBeVisible();
+
+    await page.getByTestId('ws-command-palette-btn').click();
+    await expect(page.getByTestId('ws-command-palette')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('ws-command-palette')).toHaveCount(0);
+  });
 });

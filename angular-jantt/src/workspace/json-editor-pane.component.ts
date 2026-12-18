@@ -7,115 +7,193 @@ import { checkProject, type ProjectPlan } from 'ngx-jantt';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside class="ws-json-pane" data-testid="ws-json-pane">
-      <div class="ws-json-head">
+      <div class="ws-json-header">
         <div class="ws-json-title-row">
-          <strong>Deklaratives Plan-JSON</strong>
-          @if (readOnly() && !isDirty()) {
-            <span class="ws-chip ws-chip-warn" data-testid="ws-json-readonly">Nur Lesen</span>
-          } @else if (validation().ok) {
-            <span class="ws-chip ws-chip-ok" data-testid="ws-json-valid">Gültig</span>
-          } @else {
-            <span class="ws-chip ws-chip-critical" data-testid="ws-json-invalid">Fehler</span>
-          }
+          <span class="ws-json-brace">&#123; &#125;</span>
+          <strong>JSON PLAN</strong>
+          <span class="ws-live-dot" title="Live synchronisiert"></span>
         </div>
         <div class="ws-json-actions">
-          <button type="button" class="ws-btn-sm" (click)="formatJson()">Format</button>
+          <button type="button" class="ws-btn ws-btn-sm" title="JSON formatieren" (click)="formatJson()">
+            Format
+          </button>
+          <button type="button" class="ws-btn ws-btn-sm" title="JSON kopieren" (click)="copyJson()">
+            {{ copied() ? '✓ Kopiert' : 'Kopieren' }}
+          </button>
           <button
             type="button"
-            class="ws-btn-sm ws-btn-primary"
+            class="ws-btn ws-btn-sm"
+            [disabled]="!isDirty()"
+            (click)="resetBuffer()"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            class="ws-btn ws-btn-primary ws-btn-sm"
             data-testid="ws-json-apply"
-            [disabled]="readOnly() || !validation().ok || !isDirty()"
+            [disabled]="readOnly() || !validation().valid || !isDirty()"
             (click)="applyJson()"
           >
             Übernehmen
           </button>
+          <button
+            type="button"
+            class="ws-btn ws-btn-sm"
+            title="JSON-Editor einklappen"
+            data-testid="ws-json-collapse"
+            (click)="collapseRequest.emit()"
+          >
+            ‹
+          </button>
         </div>
       </div>
-
-      @if (!validation().ok && !(readOnly() && !isDirty())) {
-        <div class="ws-json-error" role="alert" data-testid="ws-json-error">{{ validation().message }}</div>
-      }
 
       <textarea
         class="ws-json-textarea"
         spellcheck="false"
-        aria-label="Deklaratives Plan-JSON bearbeiten"
         data-testid="ws-json-textarea"
-        [readonly]="readOnly()"
+        [readOnly]="readOnly()"
         [value]="text()"
-        (input)="onTextChange($any($event.target).value)"
+        (input)="onInput($any($event.target).value)"
       ></textarea>
+
+      <div class="ws-json-footer">
+        @if (readOnly() && !isDirty()) {
+          <span class="ws-badge ws-badge-info" data-testid="ws-json-readonly">
+            Nur Lesen (Änderungen gesperrt)
+          </span>
+        } @else if (validation().valid) {
+          <span class="ws-badge ws-badge-good" data-testid="ws-json-valid">
+            ✓ Gültiger Jantt-Plan ({{ plan().tasks.length }} Aufgaben, Revision {{ plan().revision }})
+          </span>
+        } @else {
+          <span class="ws-badge ws-badge-bad" data-testid="ws-json-invalid">
+            {{ validation().message }}
+          </span>
+        }
+        @if (validation().error && (!readOnly() || isDirty())) {
+          <div class="ws-alert ws-alert-error ws-small" data-testid="ws-json-error">
+            {{ validation().error }}
+          </div>
+        }
+      </div>
     </aside>
   `
 })
 export class JsonEditorPaneComponent {
   readonly plan = input.required<ProjectPlan>();
   readonly readOnly = input<boolean>(false);
-  readonly planChange = output<ProjectPlan>();
+  readonly planApply = output<ProjectPlan>();
+  readonly collapseRequest = output<void>();
 
   readonly text = signal('');
   readonly isDirty = signal(false);
+  readonly copied = signal(false);
+  private lastPlanId = '';
 
   constructor() {
     effect(() => {
-      const serialized = JSON.stringify(this.plan(), null, 2);
-      this.text.set(serialized);
-      this.isDirty.set(false);
+      const p = this.plan();
+      if (this.lastPlanId && this.lastPlanId !== p.id) {
+        this.isDirty.set(false);
+      }
+      this.lastPlanId = p.id;
+      if (!this.isDirty()) {
+        this.text.set(JSON.stringify(p, null, 2));
+      }
     });
   }
 
-  readonly validation = computed<{ ok: boolean; plan?: ProjectPlan; message?: string }>(() => {
-    if (this.readOnly() && !this.isDirty()) {
-      return { ok: true, plan: this.plan() };
-    }
+  readonly validation = computed<{
+    valid: boolean;
+    message: string;
+    error: string | null;
+    parsed: ProjectPlan | null;
+  }>(() => {
+    const raw = this.text();
     try {
-      const parsed = JSON.parse(this.text()) as ProjectPlan;
+      const parsed = JSON.parse(raw) as ProjectPlan;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.links)) {
+        return {
+          valid: false,
+          message: 'Schema ungültig',
+          error: 'JSON muss ein ProjectPlan-Objekt mit tasks[] und links[] sein.',
+          parsed: null
+        };
+      }
       if (parsed.id !== this.plan().id) {
         return {
-          ok: false,
-          message: `Plan-ID "${this.plan().id}" darf im JSON-Editor nicht geändert werden.`
+          valid: false,
+          message: 'Plan-ID unveränderbar',
+          error: `Die Plan-ID muss „${this.plan().id}“ bleiben (Planwechsel über die Kopfzeile).`,
+          parsed: null
         };
       }
       const check = checkProject(parsed, this.plan(), undefined, {
-        autoResolve: true,
-        rejectUnsupported: true
+        autoResolve: false,
+        allowLockChanges: true
       });
       if (!check.ok) {
-        return { ok: false, message: check.reason || 'Regelverstoß im JSON.' };
+        return {
+          valid: false,
+          message: check.issues[0]?.code || 'Regelfehler',
+          error: check.issues[0]?.message || 'Plan verstößt gegen Projektregeln.',
+          parsed: null
+        };
       }
-      return { ok: true, plan: check.plan };
+      return { valid: true, message: 'Gültig', error: null, parsed };
     } catch (err) {
       return {
-        ok: false,
-        message: err instanceof Error ? err.message : 'Ungültige JSON-Syntax.'
+        valid: false,
+        message: 'JSON-Syntaxfehler',
+        error: err instanceof Error ? err.message : String(err),
+        parsed: null
       };
     }
   });
 
-  onTextChange(val: string): void {
-    this.text.set(val);
+  onInput(value: string): void {
+    this.text.set(value);
     this.isDirty.set(true);
   }
 
   formatJson(): void {
     try {
-      const parsed = JSON.parse(this.text());
-      this.text.set(JSON.stringify(parsed, null, 2));
+      const obj = JSON.parse(this.text());
+      this.text.set(JSON.stringify(obj, null, 2));
     } catch {
-      // Keep raw text when syntax is invalid
+      // ignore parse errors during format click
     }
+  }
+
+  async copyJson(): Promise<void> {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(this.text());
+        this.copied.set(true);
+        setTimeout(() => this.copied.set(false), 1800);
+      }
+    } catch {
+      // ignore clipboard restrictions
+    }
+  }
+
+  resetBuffer(): void {
+    this.isDirty.set(false);
+    this.text.set(JSON.stringify(this.plan(), null, 2));
   }
 
   applyJson(): void {
     if (this.readOnly()) return;
-    const val = this.validation();
-    if (!val.ok || !val.plan) return;
-    const base = this.plan();
+    const v = this.validation();
+    if (!v.valid || !v.parsed) return;
+    const candidate: ProjectPlan = {
+      ...v.parsed,
+      id: this.plan().id,
+      revision: this.plan().revision
+    };
     this.isDirty.set(false);
-    this.planChange.emit({
-      ...val.plan,
-      id: base.id,
-      revision: base.revision
-    });
+    this.planApply.emit(candidate);
   }
 }

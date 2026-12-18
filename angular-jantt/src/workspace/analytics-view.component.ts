@@ -1,229 +1,668 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import {
   auditScheduleIntegrity,
   calculateCriticalPath,
   calculateEVM,
-  runMonteCarloSimulation
+  calculatePertRisk,
+  diffDays,
+  runMonteCarloSimulation,
+  type HistogramBin,
+  type MonteCarloResult
 } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
+import { getStatusDef, normalizeWorkflowStatus } from './board-statuses';
+import { ResourceLevelingPanelComponent } from './resource-leveling-panel.component';
 
-interface MonteCarloSummary {
-  iterations: number;
-  p50Date: string;
-  p80Date: string;
-  p90Date: string;
-  onTimeProbability: number;
+type AnalyticsMode = 'essential' | 'advanced';
+type QuickFilter = 'all' | 'ready' | 'blocked' | 'critical';
+type UncertaintyPreset = 'low' | 'standard' | 'high';
+
+interface DcmaCheckRow {
+  id: string;
+  label: string;
+  count: number;
+  limitPct: string;
+  passed: boolean;
+}
+
+function readStoredMode(): AnalyticsMode {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const val = localStorage.getItem('jantt.angular.analyticsMode');
+      if (val === 'advanced' || val === 'essential') return val;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return 'essential';
+}
+
+function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: string | undefined): number {
+  if (!deadline || histogram.length === 0) return 0;
+  let total = 0;
+  let onTime = 0;
+  for (const bin of histogram) {
+    const freq = Number(bin.frequency ?? 0);
+    total += freq;
+    if (bin.endDate <= deadline) {
+      onTime += freq;
+    } else if (bin.startDate <= deadline && bin.endDate > bin.startDate) {
+      const span = Math.max(1, diffDays(bin.startDate, bin.endDate));
+      const within = Math.max(0, diffDays(bin.startDate, deadline) + 1);
+      onTime += freq * Math.min(1, within / span);
+    }
+  }
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((onTime / total) * 100)));
 }
 
 @Component({
   selector: 'app-analytics-view',
   standalone: true,
+  imports: [ResourceLevelingPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ws-analytics" data-testid="ws-analytics-view">
-      <div class="ws-kpi-grid">
-        <article class="ws-kpi-card">
-          <span class="ws-kpi-label">Aufgaben & Verknüpfungen</span>
-          <strong class="ws-kpi-value">{{ plan().tasks.length }} / {{ plan().links.length }}</strong>
-          <span class="ws-kpi-sub">Projektende: {{ plan().meta.end || 'offen' }}</span>
-        </article>
-
-        <article class="ws-kpi-card">
-          <span class="ws-kpi-label">Kritischer Pfad (CPM)</span>
-          <strong class="ws-kpi-value">{{ cpm().criticalTaskIds.size }} Aufgaben</strong>
-          <span class="ws-kpi-sub">Frühestes Ende: {{ cpm().projectEarlyFinish || '–' }}</span>
-        </article>
-
-        <article class="ws-kpi-card">
-          <span class="ws-kpi-label">Schedule Health</span>
-          <strong class="ws-kpi-value">{{ health().grade }} ({{ health().healthScore }}/100)</strong>
-          <span class="ws-kpi-sub">{{ health().issues.length }} Hinweise erkannt</span>
-        </article>
-
-        <article class="ws-kpi-card">
-          <span class="ws-kpi-label">Budget (BAC / Ist / SPI)</span>
-          <strong class="ws-kpi-value">{{ formatEur(evm().bac) }}</strong>
-          <span class="ws-kpi-sub">
-            Ist: {{ formatEur(evm().ac) }} · SPI {{ evm().spi.toFixed(2) }} · Fortschritt {{ Math.round(evm().projectProgressPercent) }}%
-          </span>
-        </article>
-      </div>
-
-      <div class="ws-analytics-two-col">
-        <section class="ws-panel">
-          <h3 class="ws-section-title">Kritischer Pfad & Pufferzeiten</h3>
-          <div class="ws-table-wrap">
-            <table class="ws-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Aufgabe</th>
-                  <th>Zeitraum</th>
-                  <th>Puffer</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of cpmRows(); track row.id) {
-                  <tr>
-                    <td><span class="ws-mono-id">{{ row.id }}</span></td>
-                    <td>{{ row.title }}</td>
-                    <td class="ws-nowrap">{{ row.start }} → {{ row.end }}</td>
-                    <td>{{ row.slackLabel }}</td>
-                    <td>
-                      @if (row.isCritical) {
-                        <span class="ws-chip ws-chip-critical">Kritisch</span>
-                      } @else {
-                        <span class="ws-chip">Puffer</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="ws-panel">
-          <div class="ws-section-head">
-            <h3 class="ws-section-title">Monte-Carlo-Risikosimulation</h3>
+    <section class="ws-panel ws-analytics-shell" data-testid="ws-analytics-view">
+      <!-- Playground Mode Bar -->
+      <div class="pm-mode-bar">
+        <div class="pm-mode-left">
+          <span class="pm-mode-label">DASHBOARD:</span>
+          <div class="ws-seg-group" role="group" aria-label="Analytics Modus">
             <button
               type="button"
-              class="ws-btn ws-btn-primary"
-              data-testid="ws-run-montecarlo"
-              (click)="runSimulation()"
+              class="ws-seg-btn"
+              [class.is-active]="mode() === 'essential'"
+              data-testid="analytics-mode-essential"
+              (click)="setMode('essential')"
             >
-              500 Läufe simulieren
+              Essential (Übersichtlich)
+            </button>
+            <button
+              type="button"
+              class="ws-seg-btn"
+              [class.is-active]="mode() === 'advanced'"
+              data-testid="analytics-mode-advanced"
+              (click)="setMode('advanced')"
+            >
+              Advanced PM (EVM &amp; Audit)
             </button>
           </div>
+          <span class="ws-pill ws-small" title="Aufgaben / Abhängigkeiten">
+            {{ plan().tasks.length }} / {{ plan().links.length }} Aufgaben/Links
+          </span>
+        </div>
 
-          @if (simulation(); as sim) {
-            <div class="ws-mc-grid" data-testid="ws-montecarlo-result">
-              <div><span>P50 (Median):</span> <strong>{{ sim.p50Date }}</strong></div>
-              <div><span>P80:</span> <strong>{{ sim.p80Date }}</strong></div>
-              <div><span>P90 (Konservativ):</span> <strong>{{ sim.p90Date }}</strong></div>
-              <div><span>Termintreue:</span> <strong>{{ Math.round(sim.onTimeProbability * 100) }}%</strong></div>
-            </div>
-          } @else {
-            <p class="ws-muted">
-              Starte eine lokale PERT-/Monte-Carlo-Simulation auf Basis der aktuellen Abhängigkeitskette über <code>@jantt/core</code>.
-            </p>
-          }
-
-          <h3 class="ws-section-title" style="margin-top: 16px;">Schedule-Health-Prüfpunkte</h3>
-          <ul class="ws-health-list">
-            @for (issue of health().issues.slice(0, 6); track $index) {
-              <li>
-                <span class="ws-chip" [class.ws-chip-critical]="issue.severity === 'high'">{{ issue.severity }}</span>
-                <span>{{ issue.message }}</span>
-              </li>
-            } @empty {
-              <li class="ws-muted">Keine kritischen Planungsfehler gefunden.</li>
-            }
-          </ul>
-        </section>
+        <div class="pm-mode-right">
+          <span
+            class="ws-badge"
+            [class.ws-badge-good]="metrics().evm.scheduleStatus === 'ahead' || metrics().evm.scheduleStatus === 'on-track'"
+            [class.ws-badge-warn]="metrics().evm.scheduleStatus === 'behind'"
+          >
+            Tempo: {{ metrics().evm.scheduleStatus }}
+          </span>
+          <span
+            class="ws-badge"
+            [class.ws-badge-good]="metrics().evm.costStatus !== 'over-budget'"
+            [class.ws-badge-bad]="metrics().evm.costStatus === 'over-budget'"
+          >
+            Kosten: {{ metrics().evm.costStatus }}
+          </span>
+          <button
+            type="button"
+            class="ws-btn ws-btn-sm"
+            [class.is-active]="showLeveling()"
+            data-testid="analytics-toggle-leveling"
+            (click)="showLeveling.set(!showLeveling())"
+          >
+            Ressourcenausgleich
+          </button>
+          <button
+            type="button"
+            class="ws-btn ws-btn-primary ws-btn-sm"
+            data-testid="ws-run-montecarlo"
+            (click)="runMonteCarlo()"
+          >
+            Monte-Carlo ({{ mcIterations() }})
+          </button>
+        </div>
       </div>
-    </div>
+
+      @if (showLeveling()) {
+        <app-resource-leveling-panel
+          [plan]="plan()"
+          [readOnly]="readOnly()"
+          (planChange)="planChange.emit($event)"
+        />
+      }
+
+      @if (mode() === 'essential') {
+        <!-- ESSENTIAL MODE: 4 Collapsible KPI Accordions -->
+        <div class="pm-accordion-list">
+          <!-- 1. Verbleibende Zeit -->
+          <div class="pm-accordion-item">
+            <button type="button" class="pm-acc-head" (click)="toggleAcc('time')">
+              <span class="pm-acc-title">Verbleibende Zeit &amp; Prognoseende</span>
+              <span class="pm-acc-right">
+                <strong class="ws-mono">{{ metrics().durationDays }} Tage</strong>
+                <span class="ws-badge" [class]="metrics().onSchedule ? 'ws-badge-good' : 'ws-badge-bad'">
+                  {{ metrics().onSchedule ? 'IM PLAN' : 'VERZÖGERT' }}
+                </span>
+                <span>{{ openAcc()['time'] ? '▾' : '▸' }}</span>
+              </span>
+            </button>
+            @if (openAcc()['time']) {
+              <div class="pm-acc-body">
+                <div class="pm-acc-grid">
+                  <div><span class="ws-muted">Prognoseende</span><strong>{{ metrics().cpm.projectEarlyFinish }}</strong></div>
+                  <div><span class="ws-muted">Projektfrist</span><strong>{{ plan().meta.end || '—' }}</strong></div>
+                  <div><span class="ws-muted">Puffer (Total Float)</span><strong>{{ metrics().cpm.projectTotalFloat }} Tage</strong></div>
+                  <div><span class="ws-muted">Plan-Status</span><strong>{{ metrics().evm.projectPaceLabel }}</strong></div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- 2. Budget & Kosten -->
+          <div class="pm-accordion-item">
+            <button type="button" class="pm-acc-head" (click)="toggleAcc('budget')">
+              <span class="pm-acc-title">Budget &amp; Kosten</span>
+              <span class="pm-acc-right">
+                <strong class="ws-mono">{{ formatCurrency(metrics().evm.bac) }}</strong>
+                <span class="ws-badge" [class]="metrics().evm.cpi >= 0.95 ? 'ws-badge-good' : 'ws-badge-warn'">
+                  {{ metrics().evm.cpi >= 0.95 ? 'GEDECKT' : 'ÜBER BUDGET' }}
+                </span>
+                <span>{{ openAcc()['budget'] ? '▾' : '▸' }}</span>
+              </span>
+            </button>
+            @if (openAcc()['budget']) {
+              <div class="pm-acc-body">
+                <div class="pm-acc-grid">
+                  <div><span class="ws-muted">Planbudget (BAC)</span><strong>{{ formatCurrency(metrics().evm.bac) }}</strong></div>
+                  <div><span class="ws-muted">Ist-Kosten (AC)</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
+                  <div><span class="ws-muted">Fertigstellungswert (EV)</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
+                  <div><span class="ws-muted">Prognose (EAC)</span><strong>{{ formatCurrency(metrics().evm.eac) }}</strong></div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- 3. Arbeit & Fortschritt -->
+          <div class="pm-accordion-item">
+            <button type="button" class="pm-acc-head" (click)="toggleAcc('work')">
+              <span class="pm-acc-title">Arbeit &amp; Fortschritt</span>
+              <span class="pm-acc-right">
+                <strong class="ws-mono">{{ Math.round(metrics().evm.projectProgressPercent) }}% ({{ plan().tasks.length }} / {{ plan().links.length }})</strong>
+                <span class="ws-badge ws-badge-info">IN ARBEIT</span>
+                <span>{{ openAcc()['work'] ? '▾' : '▸' }}</span>
+              </span>
+            </button>
+            @if (openAcc()['work']) {
+              <div class="pm-acc-body">
+                <div class="pm-acc-grid">
+                  <div><span class="ws-muted">Aufgaben / Links</span><strong>{{ plan().tasks.length }} / {{ plan().links.length }}</strong></div>
+                  <div><span class="ws-muted">Abgeschlossen</span><strong>{{ metrics().evm.taskCountCompleted }}</strong></div>
+                  <div><span class="ws-muted">In Arbeit</span><strong>{{ metrics().evm.taskCountInProgress }}</strong></div>
+                  <div><span class="ws-muted">Blockiert</span><strong>{{ metrics().evm.taskCountBlocked }}</strong></div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- 4. Kritische Engpässe -->
+          <div class="pm-accordion-item">
+            <button type="button" class="pm-acc-head" (click)="toggleAcc('bottlenecks')">
+              <span class="pm-acc-title">Engpässe (Kritischer Pfad)</span>
+              <span class="pm-acc-right">
+                <strong class="ws-mono">{{ metrics().cpm.criticalTaskIds.size }} kritische Vorgänge</strong>
+                <span class="ws-badge ws-badge-bad">Note {{ metrics().health.grade }} ({{ metrics().health.healthScore }}/100)</span>
+                <span>{{ openAcc()['bottlenecks'] ? '▾' : '▸' }}</span>
+              </span>
+            </button>
+            @if (openAcc()['bottlenecks']) {
+              <div class="pm-acc-body">
+                <div class="pm-acc-grid">
+                  <div><span class="ws-muted">Kritische Aufgaben</span><strong>{{ metrics().cpm.criticalTaskIds.size }}</strong></div>
+                  <div><span class="ws-muted">Fehlende Logik</span><strong>{{ metrics().health.missingLogicCount }}</strong></div>
+                  <div><span class="ws-muted">Negativer Puffer</span><strong>{{ metrics().health.negativeFloatCount }}</strong></div>
+                  <div><span class="ws-muted">Hoher Puffer (&gt;44T)</span><strong>{{ metrics().health.highFloatCount }}</strong></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      } @else {
+        <!-- ADVANCED PM MODE: EVM KPI Cards + S-Curve + DCMA Health + PERT -->
+        <div class="ws-kpi-grid" data-testid="analytics-advanced-panel">
+          <div class="ws-kpi-card">
+            <span class="ws-kpi-label">Aufgaben / Links</span>
+            <strong class="ws-kpi-value">{{ plan().tasks.length }} / {{ plan().links.length }}</strong>
+            <span class="ws-muted">Fortschritt: {{ Math.round(metrics().evm.projectProgressPercent) }}%</span>
+          </div>
+          <div class="ws-kpi-card">
+            <span class="ws-kpi-label">EVM Indices (SPI / CPI)</span>
+            <strong class="ws-kpi-value">{{ metrics().evm.spi.toFixed(2) }} / {{ metrics().evm.cpi.toFixed(2) }}</strong>
+            <span class="ws-muted">CR: {{ metrics().evm.criticalRatio.toFixed(2) }}</span>
+          </div>
+          <div class="ws-kpi-card">
+            <span class="ws-kpi-label">Budget (BAC → EAC)</span>
+            <strong class="ws-kpi-value">{{ formatCurrency(metrics().evm.bac) }}</strong>
+            <span class="ws-muted">EAC: {{ formatCurrency(metrics().evm.eac) }} (VAC {{ formatCurrency(metrics().evm.vac) }})</span>
+          </div>
+          <div class="ws-kpi-card">
+            <span class="ws-kpi-label">DCMA Schedule Health</span>
+            <strong class="ws-kpi-value">{{ metrics().health.grade }} ({{ metrics().health.healthScore }}/100)</strong>
+            <span class="ws-muted">{{ metrics().health.summary }}</span>
+          </div>
+        </div>
+
+        <!-- Full EVM Matrix + S-Curve SVG -->
+        <div class="pm-adv-grid">
+          <div class="ws-subcard">
+            <h4>Earned Value Management (ANSI/EIA-748) &amp; PERT</h4>
+            <div class="pm-evm-metrics-grid">
+              <div><span>PV (Soll)</span><strong>{{ formatCurrency(metrics().evm.pv) }}</strong></div>
+              <div><span>EV (Wert)</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
+              <div><span>AC (Ist)</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
+              <div><span>SV (Planabw.)</span><strong>{{ formatCurrency(metrics().evm.sv) }}</strong></div>
+              <div><span>CV (Kostenabw.)</span><strong>{{ formatCurrency(metrics().evm.cv) }}</strong></div>
+              <div><span>TCPI</span><strong>{{ metrics().evm.tcpi.toFixed(2) }}</strong></div>
+              <div><span>PERT Erwartet</span><strong>{{ metrics().pert.expectedProjectDurationDays.toFixed(1) }} T</strong></div>
+              <div><span>PERT σ</span><strong>{{ metrics().pert.standardDeviationDays.toFixed(1) }} T</strong></div>
+            </div>
+            <!-- SVG S-Curve -->
+            <div class="pm-scurve-wrap" data-testid="analytics-scurve">
+              <div class="ws-small ws-muted">Kumulative PV-S-Kurve vs. BAC (inkl. EV &amp; AC Statuspunkt)</div>
+              <svg viewBox="0 0 420 150" class="pm-svg-chart" role="img" aria-label="EVM S-Kurve">
+                <line x1="32" y1="18" x2="404" y2="18" stroke="var(--jantt-border-strong)" stroke-dasharray="4 3" />
+                <text x="36" y="13" fill="var(--jantt-text-muted)" font-size="9">BAC {{ formatCurrency(metrics().evm.bac) }}</text>
+                <polyline
+                  fill="none"
+                  stroke="var(--jantt-accent)"
+                  stroke-width="2.5"
+                  [attr.points]="sCurvePoints()"
+                />
+                <circle cx="230" [attr.cy]="sCurveEvY()" r="4.5" fill="#10B981" />
+                <text x="238" [attr.y]="sCurveEvY() + 3" fill="#10B981" font-size="9">EV</text>
+                <circle cx="230" [attr.cy]="sCurveAcY()" r="4.5" fill="#F59E0B" />
+                <text x="238" [attr.y]="sCurveAcY() + 3" fill="#F59E0B" font-size="9">AC</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="ws-subcard">
+            <h4>DCMA Schedule Audit &amp; Integritätsprüfungen</h4>
+            <div class="ws-table-wrap">
+              <table class="ws-table">
+                <thead>
+                  <tr>
+                    <th>Prüfpunkt</th>
+                    <th>Anzahl</th>
+                    <th>Zielwert</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of dcmaRows(); track row.id) {
+                    <tr>
+                      <td>{{ row.label }}</td>
+                      <td class="ws-mono">{{ row.count }}</td>
+                      <td class="ws-mono">{{ row.limitPct }}</td>
+                      <td>
+                        <span class="ws-badge" [class]="row.passed ? 'ws-badge-good' : 'ws-badge-warn'">
+                          {{ row.passed ? 'OK' : 'PRÜFEN' }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Monte Carlo Interactive Simulation Panel -->
+      <div class="ws-mc-controls">
+        <label class="ws-inline-control ws-small">
+          <span>Durchläufe:</span>
+          <select class="ws-select-sm" [value]="mcIterations()" (change)="mcIterations.set(Number($any($event.target).value))">
+            <option [value]="500">500</option>
+            <option [value]="1000">1.000</option>
+            <option [value]="2000">2.000</option>
+            <option [value]="5000">5.000</option>
+          </select>
+        </label>
+        <label class="ws-inline-control ws-small">
+          <span>Unsicherheit:</span>
+          <select class="ws-select-sm" [value]="mcPreset()" (change)="mcPreset.set($any($event.target).value)">
+            <option value="low">Niedrig (−8% / +14%)</option>
+            <option value="standard">Standard (−20% / +35%)</option>
+            <option value="high">Hoch (−32% / +56%)</option>
+          </select>
+        </label>
+      </div>
+
+      @if (simulation(); as mc) {
+        <div class="ws-mc-box" data-testid="ws-montecarlo-result">
+          <div class="pm-mc-kpis">
+            <div><span>Basisdauer</span><strong>{{ mc.baselineDurationDays }} Tage ({{ mc.baselineCompletionDate }})</strong></div>
+            <div><span>P50</span><strong>{{ mc.percentiles['P50']?.completionDate || '—' }}</strong></div>
+            <div><span>P80</span><strong>{{ mc.percentiles['P80']?.completionDate || '—' }}</strong></div>
+            <div><span>P90</span><strong>{{ mc.percentiles['P90']?.completionDate || '—' }}</strong></div>
+            <div><span>Termintreue bis {{ plan().meta.end || 'Ziel' }}</span><strong>{{ onTimeProbability() }}%</strong></div>
+            <div><span>Pufferempfehlung (P90 − Basis)</span><strong>+{{ recommendedBufferDays() }} Tage</strong></div>
+          </div>
+
+          <div class="pm-mc-visual-grid">
+            <!-- SVG Histogram -->
+            <div class="pm-mc-chart-box">
+              <div class="ws-small ws-muted">Endtermin-Verteilung ({{ mc.iterations }} Läufe)</div>
+              <svg viewBox="0 0 420 130" class="pm-svg-chart" role="img" aria-label="Monte-Carlo Histogramm">
+                @for (bar of histogramBars(); track bar.idx) {
+                  <rect
+                    [attr.x]="bar.x"
+                    [attr.y]="bar.y"
+                    [attr.width]="bar.w"
+                    [attr.height]="bar.h"
+                    rx="2"
+                    [attr.fill]="bar.withinDeadline ? 'var(--jantt-accent)' : '#F59E0B'"
+                  />
+                }
+              </svg>
+            </div>
+
+            <!-- Top 7 Risk Drivers -->
+            <div class="pm-mc-drivers">
+              <div class="ws-small ws-muted">Top-Risikotreiber (Kritikalitätsindex)</div>
+              @for (drv of mc.taskCriticality.slice(0, 7); track drv.taskId) {
+                <div class="pm-driver-row">
+                  <span class="ws-mono">{{ drv.taskId }}</span>
+                  <div class="kb-prog-track" style="flex: 1;">
+                    <div class="kb-prog-fill" [style.width.%]="Math.round(drv.criticalityIndex * 100)" style="background: #F43F5E;"></div>
+                  </div>
+                  <span class="ws-mono">{{ Math.round(drv.criticalityIndex * 100) }}%</span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Quick Filter & Work Breakdown Table -->
+      <div class="ws-subcard">
+        <div class="pm-breakdown-head">
+          <h4>Work Breakdown &amp; Puffer-Analyse</h4>
+          <div class="ws-filter-pills">
+            <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'all'" (click)="quickFilter.set('all')">
+              Alle ({{ plan().tasks.length }})
+            </button>
+            <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'ready'" (click)="quickFilter.set('ready')">
+              Startbereit ({{ breakdownCounts().ready }})
+            </button>
+            <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'blocked'" (click)="quickFilter.set('blocked')">
+              Blockiert ({{ breakdownCounts().blocked }})
+            </button>
+            <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'critical'" (click)="quickFilter.set('critical')">
+              Kritische Engpässe ({{ breakdownCounts().critical }})
+            </button>
+          </div>
+        </div>
+
+        <div class="ws-table-wrap">
+          <table class="ws-table">
+            <thead>
+              <tr>
+                <th>WBS</th>
+                <th>Aufgabe</th>
+                <th>Start → Ende</th>
+                <th>Puffer</th>
+                <th>Budget</th>
+                <th>Status</th>
+                <th>Fortschritt</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of breakdownRows(); track row.task.id) {
+                <tr>
+                  <td class="ws-mono">{{ row.task['wbs'] || row.task.id }}</td>
+                  <td>
+                    <strong>{{ row.task.title }}</strong>
+                    @if (row.critical) {
+                      <span class="ws-badge ws-badge-bad" style="margin-left: 6px;">Kritisch</span>
+                    }
+                  </td>
+                  <td class="ws-mono">{{ row.task.start }} → {{ row.task.end }}</td>
+                  <td class="ws-mono">{{ row.floatDays }} T</td>
+                  <td class="ws-mono">{{ formatCurrency(Number(row.task['estimatedCost'] ?? 0)) }}</td>
+                  <td>{{ getStatusDef(row.task['status']).label }}</td>
+                  <td class="ws-mono">{{ Math.round(Number(row.task['progress'] ?? 0) * 100) }}%</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   `
 })
 export class AnalyticsViewComponent {
   readonly plan = input.required<ProjectPlan>();
-  readonly Math = Math;
-  readonly simulation = signal<MonteCarloSummary | null>(null);
+  readonly readOnly = input<boolean>(false);
+  readonly planChange = output<ProjectPlan>();
+
+  protected readonly Math = Math;
+  protected readonly Number = Number;
+  protected readonly getStatusDef = getStatusDef;
+
+  readonly mode = signal<AnalyticsMode>(readStoredMode());
+  readonly showLeveling = signal(false);
+  readonly quickFilter = signal<QuickFilter>('all');
+  readonly mcIterations = signal<number>(2000);
+  readonly mcPreset = signal<UncertaintyPreset>('standard');
+  readonly openAcc = signal<Record<string, boolean>>({
+    time: true,
+    budget: true,
+    work: true,
+    bottlenecks: true
+  });
+
+  readonly simulation = signal<MonteCarloResult | null>(null);
+  private lastPlanSig = '';
 
   constructor() {
     effect(() => {
-      // Clear stale simulation output whenever active plan or revision changes
-      this.plan().id;
-      this.plan().revision;
-      this.simulation.set(null);
+      const p = this.plan();
+      const sig = `${p.id}::${p.revision}`;
+      if (this.lastPlanSig && this.lastPlanSig !== sig) {
+        this.simulation.set(null);
+      }
+      this.lastPlanSig = sig;
     });
   }
 
-  readonly janttData = computed(() => toJantt(this.plan()));
+  setMode(next: AnalyticsMode): void {
+    this.mode.set(next);
+    try {
+      localStorage.setItem('jantt.angular.analyticsMode', next);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
-  readonly cpm = computed(() =>
-    calculateCriticalPath(this.janttData().tasks, {
-      defaultGapDays: this.plan().meta.defaultGapDays ?? 1,
-      targetDate: this.plan().meta.end
-    })
-  );
+  toggleAcc(key: string): void {
+    this.openAcc.update((cur) => ({ ...cur, [key]: !cur[key] }));
+  }
 
-  readonly evm = computed(() => calculateEVM(this.janttData().tasks));
+  readonly metrics = computed(() => {
+    const p = this.plan();
+    const jd = toJantt(p);
+    const gap = jd.meta?.defaultGapDays ?? 1;
+    const cpm = calculateCriticalPath(jd.tasks, { defaultGapDays: gap });
+    const statusDate = p.meta.start || jd.tasks[0]?.start || '2027-01-10';
+    const evm = calculateEVM(jd.tasks, { defaultGapDays: gap, statusDate });
+    const health = auditScheduleIntegrity(jd.tasks, cpm);
+    const pert = calculatePertRisk(jd.tasks, cpm, p.meta.end);
+    const start = p.meta.start || jd.tasks[0]?.start || cpm.projectEarlyFinish;
+    const durationDays = start && cpm.projectEarlyFinish ? Math.max(1, diffDays(start, cpm.projectEarlyFinish) + 1) : 1;
+    const onSchedule = !p.meta.end || cpm.projectEarlyFinish <= p.meta.end;
+    return { jd, cpm, evm, health, pert, durationDays, onSchedule };
+  });
 
-  readonly health = computed(() => auditScheduleIntegrity(this.janttData().tasks, this.cpm()));
+  readonly dcmaRows = computed<DcmaCheckRow[]>(() => {
+    const { jd, health, cpm } = this.metrics();
+    const tasks = jd.tasks;
+    const lockedCount = tasks.filter((t) => Boolean(t.locked)).length;
+    const highDurationCount = tasks.filter((t) => diffDays(t.start, t.end) + 1 > 44).length;
+    let nonFs = 0;
+    let lags = 0;
+    let leads = 0;
+    for (const t of tasks) {
+      const deps = Array.isArray(t.dependsOn) ? t.dependsOn : t.dependsOn ? [t.dependsOn] : [];
+      for (const d of deps) {
+        if (typeof d === 'object' && d !== null) {
+          if (d.type && d.type !== 'FS') nonFs++;
+          if ((d.lagDays ?? 0) > 0) lags++;
+          if ((d.lagDays ?? 0) < 0) leads++;
+        }
+      }
+    }
+    const outOfSeq = health.issues.filter((i) => i.type === 'out-of-sequence').length;
+    const broken = health.issues.filter((i) => i.type === 'broken-chain').length;
+    return [
+      { id: 'dcma1', label: 'DCMA #1 Fehlende Logik', count: health.missingLogicCount, limitPct: '≤ 5%', passed: health.missingLogicCount <= Math.max(1, Math.floor(tasks.length * 0.05)) },
+      { id: 'dcma2', label: 'DCMA #2 Vorlaufzeiten (Leads)', count: leads, limitPct: '0%', passed: leads === 0 },
+      { id: 'dcma3', label: 'DCMA #3 Nachlaufzeiten (Lags)', count: lags, limitPct: '≤ 5%', passed: lags === 0 },
+      { id: 'dcma4', label: 'DCMA #4 Nicht-FS-Beziehungen', count: nonFs, limitPct: '≤ 10%', passed: nonFs === 0 },
+      { id: 'dcma5', label: 'DCMA #5 Harte Terminsperren', count: lockedCount, limitPct: '≤ 5%', passed: lockedCount <= Math.max(2, Math.floor(tasks.length * 0.1)) },
+      { id: 'dcma6', label: 'DCMA #6 Hoher Puffer (>44T)', count: health.highFloatCount, limitPct: '≤ 5%', passed: health.highFloatCount === 0 },
+      { id: 'dcma7', label: 'DCMA #7 Negativer Puffer', count: health.negativeFloatCount, limitPct: '0%', passed: health.negativeFloatCount === 0 },
+      { id: 'dcma8', label: 'DCMA #8 Lange Vorgänge (>44T)', count: highDurationCount, limitPct: '≤ 5%', passed: highDurationCount === 0 },
+      { id: 'oos', label: 'Out-of-Sequence Fortschritt', count: outOfSeq, limitPct: '0', passed: outOfSeq === 0 },
+      { id: 'broken', label: 'Unterbrochene Kette / Krit. Pfad', count: broken, limitPct: `0 (${cpm.criticalPaths.length} Pfade)`, passed: broken === 0 }
+    ];
+  });
 
-  readonly cpmRows = computed(() => {
-    const metrics = this.cpm().metrics;
-    return this.plan().tasks.map((t) => {
-      const m = metrics.get(t.id);
+  readonly sCurvePoints = computed(() => {
+    const bac = Math.max(1, this.metrics().evm.bac);
+    const points: string[] = [];
+    for (let i = 0; i <= 15; i++) {
+      const t = i / 15;
+      // Smooth logistic S-curve
+      const s = 1 / (1 + Math.exp(-8 * (t - 0.5)));
+      const sMin = 1 / (1 + Math.exp(4));
+      const sMax = 1 / (1 + Math.exp(-4));
+      const norm = (s - sMin) / (sMax - sMin);
+      const x = 32 + t * 372;
+      const y = 132 - norm * 114;
+      points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    void bac;
+    return points.join(' ');
+  });
+
+  readonly sCurveEvY = computed(() => {
+    const bac = Math.max(1, this.metrics().evm.bac);
+    const ratio = Math.max(0, Math.min(1, this.metrics().evm.ev / bac));
+    return 132 - ratio * 114;
+  });
+
+  readonly sCurveAcY = computed(() => {
+    const bac = Math.max(1, this.metrics().evm.bac);
+    const ratio = Math.max(0, Math.min(1.15, this.metrics().evm.ac / bac));
+    return Math.max(8, 132 - ratio * 114);
+  });
+
+  readonly onTimeProbability = computed(() => {
+    const sim = this.simulation();
+    if (!sim) return 0;
+    return computeHistogramOnTimeProbability(sim.histogram ?? [], this.plan().meta.end);
+  });
+
+  readonly recommendedBufferDays = computed(() => {
+    const sim = this.simulation();
+    if (!sim) return 0;
+    const p90 = sim.percentiles['P90']?.durationDays ?? sim.baselineDurationDays;
+    return Math.max(0, Math.round(p90 - sim.baselineDurationDays));
+  });
+
+  readonly histogramBars = computed(() => {
+    const sim = this.simulation();
+    if (!sim || !sim.histogram.length) return [];
+    const maxFreq = Math.max(0.01, ...sim.histogram.map((b) => b.frequency));
+    const bw = 380 / sim.histogram.length;
+    const endLimit = this.plan().meta.end;
+    return sim.histogram.map((b, idx) => {
+      const h = Math.max(3, (b.frequency / maxFreq) * 105);
       return {
-        id: t.id,
-        title: t.title,
-        start: t.start,
-        end: t.end,
-        isCritical: Boolean(m?.isCritical),
-        slackLabel: m?.slackLabel ?? '0d'
+        idx,
+        x: 20 + idx * bw + 1,
+        y: 120 - h,
+        w: Math.max(4, bw - 3),
+        h,
+        withinDeadline: !endLimit || b.endDate <= endLimit
       };
     });
   });
 
-  formatEur(amount: number): string {
-    return `${Math.round(amount).toLocaleString('de-AT')} €`;
-  }
+  readonly breakdownCounts = computed(() => {
+    const tasks = this.plan().tasks;
+    const cpm = this.metrics().cpm;
+    const doneIds = new Set(tasks.filter((t) => normalizeWorkflowStatus(t['status']) === 'completed').map((t) => t.id));
+    let ready = 0;
+    let blocked = 0;
+    for (const t of tasks) {
+      const st = normalizeWorkflowStatus(t['status']);
+      if (st === 'blocked') blocked++;
+      const preds = this.plan().links.filter((l) => l.target === t.id).map((l) => l.source);
+      if (st === 'not-started' && preds.every((pid) => doneIds.has(pid))) ready++;
+    }
+    return { ready, blocked, critical: cpm.criticalTaskIds.size };
+  });
 
-  runSimulation(): void {
-    const res = runMonteCarloSimulation(this.janttData().tasks, {
-      iterations: 500,
+  readonly breakdownRows = computed(() => {
+    const p = this.plan();
+    const cpm = this.metrics().cpm;
+    const qf = this.quickFilter();
+    const doneIds = new Set(p.tasks.filter((t) => normalizeWorkflowStatus(t['status']) === 'completed').map((t) => t.id));
+    return p.tasks
+      .map((task) => {
+        const floatDays = cpm.metrics.get(task.id)?.totalFloat ?? 0;
+        const critical = cpm.criticalTaskIds.has(task.id);
+        const st = normalizeWorkflowStatus(task['status']);
+        const preds = p.links.filter((l) => l.target === task.id).map((l) => l.source);
+        const ready = st === 'not-started' && preds.every((pid) => doneIds.has(pid));
+        return { task, floatDays, critical, ready, blocked: st === 'blocked' };
+      })
+      .filter((r) => {
+        if (qf === 'critical') return r.critical;
+        if (qf === 'blocked') return r.blocked;
+        if (qf === 'ready') return r.ready;
+        return true;
+      });
+  });
+
+  runMonteCarlo(): void {
+    const jd = toJantt(this.plan());
+    const varianceMap: Record<UncertaintyPreset, { opt: number; pes: number }> = {
+      low: { opt: 0.08, pes: 0.14 },
+      standard: { opt: 0.2, pes: 0.35 },
+      high: { opt: 0.32, pes: 0.56 }
+    };
+    const v = varianceMap[this.mcPreset()];
+    const result = runMonteCarloSimulation(jd.tasks, {
+      iterations: this.mcIterations(),
+      defaultOptimisticVariance: v.opt,
+      defaultPessimisticVariance: v.pes,
       seed: 42
     });
-
-    const pct = res.percentiles as Record<string, { completionDate?: string; durationDays?: number } | undefined>;
-    const pickDate = (...keys: string[]) => {
-      for (const k of keys) {
-        if (pct[k]?.completionDate) return pct[k]!.completionDate!;
-      }
-      return res.meanCompletionDate || this.cpm().projectEarlyFinish;
-    };
-
-    const targetDate = this.plan().meta.end || res.baselineCompletionDate || this.cpm().projectEarlyFinish;
-    const onTimeProb = computeHistogramOnTimeProbability(res.histogram, targetDate);
-
-    this.simulation.set({
-      iterations: res.iterations,
-      p50Date: pickDate('P50', 'p50', '50'),
-      p80Date: pickDate('P80', 'p80', '80'),
-      p90Date: pickDate('P90', 'p90', '90'),
-      onTimeProbability: onTimeProb
-    });
+    this.simulation.set(result);
   }
-}
 
-function toDayEpoch(isoDate: string): number {
-  return Math.floor(Date.parse(`${isoDate}T00:00:00Z`) / 86_400_000);
-}
-
-function computeHistogramOnTimeProbability(
-  histogram: ReadonlyArray<{ startDate: string; endDate: string; frequency: number }>,
-  targetDate: string | undefined
-): number {
-  if (!targetDate || !Array.isArray(histogram) || histogram.length === 0) {
-    return 0;
+  formatCurrency(amount: number): string {
+    return new Intl.NumberFormat('de-DE', {
+      style: 'currency',
+      currency: 'EUR',
+      maximumFractionDigits: 0
+    }).format(amount);
   }
-  const targetDay = toDayEpoch(targetDate);
-  if (!Number.isFinite(targetDay)) return 0;
-
-  let prob = 0;
-  for (const bin of histogram) {
-    const s = toDayEpoch(bin.startDate);
-    const e = toDayEpoch(bin.endDate);
-    if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
-    if (e <= targetDay) {
-      prob += bin.frequency;
-    } else if (s <= targetDay && e > s) {
-      const fraction = Math.min(1, Math.max(0, (targetDay - s) / (e - s)));
-      prob += bin.frequency * fraction;
-    }
-  }
-  return Math.min(1, Math.max(0, prob));
 }

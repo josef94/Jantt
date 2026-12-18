@@ -1,11 +1,43 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import type { ProjectPlan } from 'ngx-jantt';
 
-interface ProjectNote {
+export interface ProjectNote {
   id: string;
   title: string;
   content: string;
+  color?: string;
+  pinned?: boolean;
+  tags?: string[];
+  taskIds?: string[];
+  createdAt?: string;
   updatedAt: string;
+}
+
+const NOTE_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#F43F5E', '#06B6D4', '#64748B'];
+
+function renderSafeMarkdown(raw: string): string {
+  const esc = raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+  const lines = esc.split(/\r?\n/);
+  const htmlLines = lines.map((line) => {
+    let out = line
+      .replace(/`([^`]+)`/g, '<code class="ws-md-code">$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/(^|\s)(\/[A-Za-z0-9_-]+)/g, '$1<span class="ws-note-mention is-task">$2</span>')
+      .replace(/(^|\s)(@[A-Za-zÀ-ÖØ-öø-ÿ0-9._-]+)/g, '$1<span class="ws-note-mention is-person">$2</span>');
+    if (out.startsWith('### ')) return `<h4>${out.slice(4)}</h4>`;
+    if (out.startsWith('## ')) return `<h3>${out.slice(3)}</h3>`;
+    if (out.startsWith('# ')) return `<h2>${out.slice(2)}</h2>`;
+    if (out.startsWith('&gt; ')) return `<blockquote>${out.slice(5)}</blockquote>`;
+    if (out === '---') return '<hr />';
+    if (out.startsWith('- ')) return `<li>${out.slice(2)}</li>`;
+    if (!out.trim()) return '<br />';
+    return `<p>${out}</p>`;
+  });
+  return htmlLines.join('\n');
 }
 
 @Component({
@@ -13,48 +45,273 @@ interface ProjectNote {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="ws-panel" data-testid="ws-notes-view">
-      <div class="ws-section-head">
-        <h3 class="ws-section-title">Projektnotizen & Entscheidungslog</h3>
-      </div>
-
-      @if (!readOnly()) {
-        <form class="ws-note-form" (submit)="addNote($event)">
-          <input
-            type="text"
-            class="ws-search-input"
-            placeholder="Titel der Notiz…"
-            [value]="draftTitle()"
-            (input)="draftTitle.set($any($event.target).value)"
-            required
-          />
-          <textarea
-            rows="3"
-            class="ws-textarea"
-            placeholder="Abstimmung, Risiko oder Entscheidungsprotokoll festhalten…"
-            [value]="draftContent()"
-            (input)="draftContent.set($any($event.target).value)"
-          ></textarea>
-          <div>
-            <button type="submit" class="ws-btn ws-btn-primary">Notiz hinzufügen</button>
+    <section class="ws-notes-workspace" data-testid="ws-notes-view">
+      <!-- Left Sidebar -->
+      <aside class="ws-notes-sidebar">
+        <div class="ws-notes-side-head">
+          <div class="ws-notes-side-title">
+            <strong>Projektnotizen</strong>
+            <span class="ws-pill ws-small">{{ notes().length }}</span>
           </div>
-        </form>
-      }
+          @if (!readOnly()) {
+            <button
+              type="button"
+              class="ws-btn ws-btn-primary ws-btn-sm"
+              data-testid="notes-new-btn"
+              (click)="createNote()"
+            >
+              + Neue Notiz
+            </button>
+          }
+        </div>
 
-      <div class="ws-notes-grid">
-        @for (note of notes(); track note.id) {
-          <article class="ws-note-card">
-            <div class="ws-note-card-head">
-              <strong>{{ note.title }}</strong>
+        <input
+          type="search"
+          class="ws-search-input"
+          placeholder="Notizen oder Tags durchsuchen…"
+          [value]="searchQuery()"
+          (input)="searchQuery.set($any($event.target).value)"
+        />
+
+        <select
+          class="ws-select-sm"
+          aria-label="Nach Aufgabe filtern"
+          [value]="filterTaskId()"
+          (change)="filterTaskId.set($any($event.target).value)"
+        >
+          <option value="all">Alle Aufgaben ({{ notes().length }} Notizen)</option>
+          @for (t of plan().tasks; track t.id) {
+            <option [value]="t.id">{{ t.id }} — {{ t.title }}</option>
+          }
+        </select>
+
+        <!-- 7-Color Filter Strip -->
+        <div class="ws-notes-color-strip">
+          <button
+            type="button"
+            class="ws-color-all-btn"
+            [class.is-active]="filterColor() === 'all'"
+            (click)="filterColor.set('all')"
+          >
+            Alle
+          </button>
+          @for (c of NOTE_COLORS; track c) {
+            <button
+              type="button"
+              class="ws-color-dot-btn"
+              [class.is-active]="filterColor() === c"
+              [style.background]="c"
+              [attr.aria-label]="'Farbe ' + c"
+              (click)="filterColor.set(filterColor() === c ? 'all' : c)"
+            ></button>
+          }
+        </div>
+
+        <!-- Scrollable Note List -->
+        <div class="ws-notes-list">
+          @for (note of filteredNotes(); track note.id) {
+            <div
+              class="ws-note-list-item"
+              [class.is-selected]="selectedNote()?.id === note.id"
+              [style.border-left-color]="note.color || '#3B82F6'"
+              [attr.data-testid]="'note-item-' + note.id"
+              (click)="selectNote(note.id)"
+            >
+              <div class="ws-note-item-top">
+                <strong class="ws-note-item-title">{{ note.title || 'Unbenannte Notiz' }}</strong>
+                <div class="ws-note-item-icons">
+                  @if (note.pinned) {
+                    <span title="Angeheftet">📌</span>
+                  }
+                  @if (!readOnly()) {
+                    <button
+                      type="button"
+                      class="ws-icon-danger-btn"
+                      title="Notiz löschen"
+                      (click)="$event.stopPropagation(); deleteNote(note.id)"
+                    >
+                      🗑
+                    </button>
+                  }
+                </div>
+              </div>
+              <p class="ws-note-item-preview">{{ (note.content || '').slice(0, 90) || 'Keine Inhalte…' }}</p>
+              @if (note.tags?.length) {
+                <div class="kb-tags-row">
+                  @for (tg of note.tags?.slice(0, 3) ?? []; track tg) {
+                    <span class="kb-tag-pill">#{{ tg }}</span>
+                  }
+                </div>
+              }
+              <div class="ws-note-item-meta">
+                <span>{{ note.updatedAt }}</span>
+                @if (note.taskIds?.length) {
+                  <span>{{ note.taskIds?.length }} Aufg.</span>
+                }
+              </div>
+            </div>
+          } @empty {
+            <p class="ws-muted ws-small">Keine passenden Notizen gefunden.</p>
+          }
+        </div>
+      </aside>
+
+      <!-- Right Master Detail / Markdown Editor -->
+      <div class="ws-notes-detail">
+        @if (selectedNote(); as active) {
+          <header class="ws-note-toolbar">
+            <span class="ws-badge ws-badge-good" data-testid="notes-save-status">✓ Gespeichert</span>
+            <div class="ws-note-toolbar-actions">
               @if (!readOnly()) {
-                <button type="button" class="ws-btn-link" (click)="removeNote(note.id)">Entfernen</button>
+                <button type="button" class="ws-btn ws-btn-sm" (click)="insertTimestamp(active)">Zeitstempel</button>
+                <button
+                  type="button"
+                  class="ws-btn ws-btn-sm"
+                  [class.is-active]="!!active.pinned"
+                  data-testid="notes-pin-btn"
+                  (click)="togglePin(active)"
+                >
+                  📌 {{ active.pinned ? 'Angeheftet' : 'Anheften' }}
+                </button>
+                <div class="ws-note-color-picker">
+                  @for (c of NOTE_COLORS; track c) {
+                    <button
+                      type="button"
+                      class="ws-color-dot-btn"
+                      [class.is-active]="(active.color || '#3B82F6') === c"
+                      [style.background]="c"
+                      (click)="setColor(active, c)"
+                    ></button>
+                  }
+                </div>
+              }
+              <button
+                type="button"
+                class="ws-btn ws-btn-sm"
+                [class.is-active]="previewMode()"
+                data-testid="notes-preview-toggle"
+                (click)="previewMode.set(!previewMode())"
+              >
+                {{ previewMode() ? '✎ Bearbeiten' : '👁 Vorschau' }}
+              </button>
+              @if (!readOnly()) {
+                <button type="button" class="ws-btn ws-btn-sm ws-btn-danger-outline" (click)="deleteNote(active.id)">
+                  Löschen
+                </button>
               }
             </div>
-            <p>{{ note.content }}</p>
-            <small class="ws-muted">{{ note.updatedAt }}</small>
-          </article>
-        } @empty {
-          <p class="ws-muted">Noch keine Notizen zu diesem Plan vorhanden.</p>
+          </header>
+
+          <div class="ws-note-sheet">
+            <input
+              type="text"
+              class="ws-note-title-input"
+              [readOnly]="readOnly()"
+              [value]="active.title"
+              placeholder="Titel der Notiz…"
+              data-testid="notes-title-input"
+              (change)="updateActiveNote(active, { title: $any($event.target).value })"
+            />
+
+            <div class="ws-note-timestamps">
+              <span class="ws-pill ws-small">Aktualisiert: {{ active.updatedAt }}</span>
+              @if (active.createdAt) {
+                <span class="ws-muted ws-small">Erstellt: {{ active.createdAt }}</span>
+              }
+            </div>
+
+            <!-- Tags Chips -->
+            <div class="ws-note-tags-bar">
+              <span class="ws-small ws-muted">TAGS:</span>
+              @for (tg of active.tags ?? []; track tg) {
+                <span class="kb-tag-pill">
+                  #{{ tg }}
+                  @if (!readOnly()) {
+                    <button type="button" class="ws-tag-remove" (click)="removeTag(active, tg)">×</button>
+                  }
+                </span>
+              }
+              @if (!readOnly()) {
+                <input
+                  type="text"
+                  class="ws-tag-input"
+                  placeholder="Tag hinzufügen + Enter…"
+                  [value]="tagDraft()"
+                  (input)="tagDraft.set($any($event.target).value)"
+                  (keydown.enter)="$event.preventDefault(); addTag(active)"
+                />
+              }
+            </div>
+
+            <!-- Editor / Markdown Preview -->
+            @if (previewMode()) {
+              <div
+                class="ws-note-md-preview"
+                data-testid="notes-markdown-preview"
+                [innerHTML]="renderedMarkdown()"
+              ></div>
+            } @else {
+              <div class="ws-note-editor-wrap">
+                <textarea
+                  rows="12"
+                  class="ws-textarea ws-note-body-area"
+                  [readOnly]="readOnly()"
+                  [value]="active.content"
+                  placeholder="Markdown-Notiz schreiben… (@Name für Personen, /ID für Aufgaben)"
+                  data-testid="notes-body-textarea"
+                  (input)="onBodyInput(active, $any($event.target).value)"
+                ></textarea>
+
+                @if (mentionSuggestions().length > 0 && !readOnly()) {
+                  <div class="ws-mention-popup">
+                    @for (sug of mentionSuggestions(); track sug.value) {
+                      <button type="button" class="ws-mention-opt" (click)="applyMention(active, sug.value)">
+                        <strong>{{ sug.value }}</strong>
+                        <span class="ws-muted ws-small">{{ sug.label }}</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Attached Tasks Drawer -->
+            <div class="ws-note-attached">
+              <div class="ws-note-attached-head">
+                <strong>VERKNÜPFTE AUFGABEN ({{ active.taskIds?.length ?? 0 }})</strong>
+                @if (!readOnly()) {
+                  <select
+                    class="ws-select-sm"
+                    aria-label="Aufgabe verknüpfen"
+                    (change)="attachTask(active, $any($event.target).value); $any($event.target).value = ''"
+                  >
+                    <option value="">+ Aufgabe verknüpfen…</option>
+                    @for (t of unattachedTasks(active); track t.id) {
+                      <option [value]="t.id">{{ t.id }} — {{ t.title }}</option>
+                    }
+                  </select>
+                }
+              </div>
+              <div class="ws-note-attached-chips">
+                @for (tid of active.taskIds ?? []; track tid) {
+                  <span class="ws-attached-chip">
+                    <button type="button" class="ws-btn-link" (click)="taskSelect.emit(tid)">
+                      {{ tid }} — {{ taskTitle(tid) }}
+                    </button>
+                    @if (!readOnly()) {
+                      <button type="button" class="ws-tag-remove" (click)="detachTask(active, tid)">×</button>
+                    }
+                  </span>
+                } @empty {
+                  <span class="ws-muted ws-small">Keine Aufgaben verknüpft.</span>
+                }
+              </div>
+            </div>
+          </div>
+        } @else {
+          <div class="ws-notes-empty">
+            <p class="ws-muted">Wähle links eine Notiz aus oder erstelle eine neue Projektnotiz.</p>
+          </div>
         }
       </div>
     </section>
@@ -64,40 +321,203 @@ export class NotesViewComponent {
   readonly plan = input.required<ProjectPlan>();
   readonly readOnly = input<boolean>(false);
   readonly planChange = output<ProjectPlan>();
+  readonly taskSelect = output<string>();
 
-  readonly draftTitle = signal('');
-  readonly draftContent = signal('');
+  protected readonly NOTE_COLORS = NOTE_COLORS;
+
+  readonly searchQuery = signal('');
+  readonly filterTaskId = signal<string>('all');
+  readonly filterColor = signal<string>('all');
+  readonly selectedId = signal<string | null>(null);
+  readonly previewMode = signal(false);
+  readonly tagDraft = signal('');
+  readonly mentionTrigger = signal<{ kind: 'person' | 'task'; query: string } | null>(null);
+
+  private lastPlanId = '';
+
+  constructor() {
+    effect(() => {
+      const p = this.plan();
+      if (this.lastPlanId !== p.id) {
+        this.lastPlanId = p.id;
+        this.previewMode.set(false);
+        this.selectedId.set(this.notes()[0]?.id ?? null);
+      }
+    });
+  }
 
   readonly notes = computed<ProjectNote[]>(() => {
     const raw = this.plan()['notes'];
-    return Array.isArray(raw) ? (raw as ProjectNote[]) : [];
+    if (!Array.isArray(raw)) return [];
+    return (raw as ProjectNote[]).map((n) => ({
+      ...n,
+      taskIds: Array.isArray(n.taskIds)
+        ? n.taskIds
+        : Array.isArray((n as unknown as { task_ids?: string[] }).task_ids)
+          ? (n as unknown as { task_ids?: string[] }).task_ids
+          : []
+    }));
   });
 
-  addNote(event: Event): void {
-    event.preventDefault();
-    if (this.readOnly()) return;
-    const title = this.draftTitle().trim();
-    if (!title) return;
+  readonly filteredNotes = computed<ProjectNote[]>(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const tid = this.filterTaskId();
+    const col = this.filterColor();
+    return [...this.notes()]
+      .filter((n) => {
+        if (tid !== 'all' && !(n.taskIds ?? []).includes(tid)) return false;
+        if (col !== 'all' && (n.color || '#3B82F6') !== col) return false;
+        if (!q) return true;
+        const hay = `${n.title} ${n.content} ${(n.tags ?? []).join(' ')}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      });
+  });
 
+  readonly selectedNote = computed<ProjectNote | null>(() => {
+    const id = this.selectedId();
+    const list = this.filteredNotes();
+    if (id) {
+      const found = this.notes().find((n) => n.id === id);
+      if (found) return found;
+    }
+    return list[0] ?? this.notes()[0] ?? null;
+  });
+
+  readonly renderedMarkdown = computed(() =>
+    renderSafeMarkdown(this.selectedNote()?.content ?? '')
+  );
+
+  readonly mentionSuggestions = computed(() => {
+    const trig = this.mentionTrigger();
+    if (!trig) return [];
+    const q = trig.query.toLowerCase();
+    if (trig.kind === 'task') {
+      return this.plan()
+        .tasks.filter((t) => `${t.id} ${t.title}`.toLowerCase().includes(q))
+        .slice(0, 5)
+        .map((t) => ({ value: `/${t.id}`, label: t.title }));
+    }
+    const people = new Set<string>();
+    for (const t of this.plan().tasks) {
+      if (t['assignee']) people.add(String(t['assignee']));
+    }
+    return [...people]
+      .filter((p) => p.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((p) => ({ value: `@${p.replace(/\s+/g, '')}`, label: p }));
+  });
+
+  selectNote(id: string): void {
+    this.selectedId.set(id);
+    this.mentionTrigger.set(null);
+  }
+
+  createNote(): void {
+    if (this.readOnly()) return;
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const newNote: ProjectNote = {
+      id: `note-${Date.now()}`,
+      title: 'Neue Projektnotiz',
+      content: '',
+      color: '#3B82F6',
+      pinned: false,
+      tags: [],
+      taskIds: [],
+      createdAt: now,
+      updatedAt: now
+    };
     const draft = structuredClone(this.plan());
     const list = Array.isArray(draft['notes']) ? [...(draft['notes'] as ProjectNote[])] : [];
-    list.unshift({
-      id: `note-${Date.now()}`,
-      title,
-      content: this.draftContent().trim(),
-      updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
-    });
+    list.unshift(newNote);
     draft['notes'] = list;
-    this.draftTitle.set('');
-    this.draftContent.set('');
+    this.selectedId.set(newNote.id);
+    this.previewMode.set(false);
     this.planChange.emit(draft);
   }
 
-  removeNote(id: string): void {
+  deleteNote(id: string): void {
     if (this.readOnly()) return;
     const draft = structuredClone(this.plan());
     const list = Array.isArray(draft['notes']) ? (draft['notes'] as ProjectNote[]) : [];
     draft['notes'] = list.filter((n) => n.id !== id);
+    if (this.selectedId() === id) this.selectedId.set(null);
+    this.planChange.emit(draft);
+  }
+
+  togglePin(note: ProjectNote): void {
+    this.updateActiveNote(note, { pinned: !note.pinned });
+  }
+
+  setColor(note: ProjectNote, color: string): void {
+    this.updateActiveNote(note, { color });
+  }
+
+  insertTimestamp(note: ProjectNote): void {
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const next = note.content ? `${note.content}\n\n[${stamp}] ` : `[${stamp}] `;
+    this.updateActiveNote(note, { content: next });
+  }
+
+  addTag(note: ProjectNote): void {
+    const raw = this.tagDraft().trim().replace(/^#/, '');
+    this.tagDraft.set('');
+    if (!raw || (note.tags ?? []).includes(raw)) return;
+    this.updateActiveNote(note, { tags: [...(note.tags ?? []), raw] });
+  }
+
+  removeTag(note: ProjectNote, tag: string): void {
+    this.updateActiveNote(note, { tags: (note.tags ?? []).filter((t) => t !== tag) });
+  }
+
+  onBodyInput(note: ProjectNote, value: string): void {
+    const matchTask = /(?:^|\s)\/([A-Za-z0-9_-]*)$/.exec(value);
+    const matchPerson = /(?:^|\s)@([A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/.exec(value);
+    if (matchTask) {
+      this.mentionTrigger.set({ kind: 'task', query: matchTask[1] });
+    } else if (matchPerson) {
+      this.mentionTrigger.set({ kind: 'person', query: matchPerson[1] });
+    } else {
+      this.mentionTrigger.set(null);
+    }
+    this.updateActiveNote(note, { content: value });
+  }
+
+  applyMention(note: ProjectNote, insertion: string): void {
+    const next = note.content.replace(/(?:^|\s)([@/][A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/, (full, token) =>
+      full.replace(token, `${insertion} `)
+    );
+    this.mentionTrigger.set(null);
+    this.updateActiveNote(note, { content: next });
+  }
+
+  attachTask(note: ProjectNote, taskId: string): void {
+    if (!taskId || (note.taskIds ?? []).includes(taskId)) return;
+    this.updateActiveNote(note, { taskIds: [...(note.taskIds ?? []), taskId] });
+  }
+
+  detachTask(note: ProjectNote, taskId: string): void {
+    this.updateActiveNote(note, { taskIds: (note.taskIds ?? []).filter((id) => id !== taskId) });
+  }
+
+  unattachedTasks(note: ProjectNote) {
+    const attached = new Set(note.taskIds ?? []);
+    return this.plan().tasks.filter((t) => !attached.has(t.id));
+  }
+
+  taskTitle(taskId: string): string {
+    return this.plan().tasks.find((t) => t.id === taskId)?.title ?? taskId;
+  }
+
+  updateActiveNote(note: ProjectNote, patch: Partial<ProjectNote>): void {
+    if (this.readOnly()) return;
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const draft = structuredClone(this.plan());
+    const list = Array.isArray(draft['notes']) ? [...(draft['notes'] as ProjectNote[])] : [];
+    draft['notes'] = list.map((n) => (n.id === note.id ? { ...n, ...patch, updatedAt: now } : n));
     this.planChange.emit(draft);
   }
 }

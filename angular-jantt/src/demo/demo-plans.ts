@@ -223,7 +223,7 @@ export function createUnsupportedReadOnlyDemoPlan(): ProjectPlan {
 }
 
 export function createEnterpriseRoadmapDemoPlan(): ProjectPlan {
-  return {
+  const rawPlan: ProjectPlan = {
     id: ROADMAP_PLAN_ID,
     revision: 1,
     meta: {
@@ -373,15 +373,47 @@ export function createEnterpriseRoadmapDemoPlan(): ProjectPlan {
       {
         id: 'note-init-1',
         title: 'Architektur-Entscheidung Swiss Light',
-        content: 'Alle Ansichten (Timeline, Kanban, Aufgaben, Analytics & Budget, JSON-Editor) teilen denselben bestätigten Planzustand aus ngx-jantt.',
+        content: 'Alle Ansichten (**Timeline**, **Canvas**, **Kanban**, **Aufgaben**, **Health & PM**, **Notizen** & **JSON-Editor**) teilen denselben bestätigten Planzustand aus `ngx-jantt`.',
+        color: '#3B82F6',
+        pinned: true,
+        tags: ['Architektur', 'ngx-jantt'],
+        taskIds: ['R1', 'R3'],
+        createdAt: '2027-01-05 09:30',
         updatedAt: '2027-01-05 09:30'
+      },
+      {
+        id: 'note-init-2',
+        title: 'Abnahme & Rollout Checkliste',
+        content: '- Interop-Export nach **MS Project (.xml)** und **Primavera P6 (.xer)** prüfen\n- Lasttest mit `500+` Aufgaben auf /R7 dokumentieren\n- Freigabe mit @Release Mgmt abstimmen',
+        color: '#10B981',
+        pinned: false,
+        tags: ['QA', 'Release'],
+        taskIds: ['R7', 'R9'],
+        createdAt: '2027-01-12 14:15',
+        updatedAt: '2027-01-12 14:15'
       }
     ]
   };
+  const rMeta: Record<string, { wbs: string; priority: string; tags: string[] }> = {
+    R1: { wbs: '1.1', priority: 'high', tags: ['Architektur', 'Spec'] },
+    R2: { wbs: '1.2', priority: 'medium', tags: ['Design', 'Swiss'] },
+    R3: { wbs: '2.1', priority: 'urgent', tags: ['Angular', 'ngx-jantt'] },
+    R4: { wbs: '2.2', priority: 'high', tags: ['Backend', 'API'] },
+    R5: { wbs: '2.3', priority: 'medium', tags: ['Interop', 'XML/XER'] },
+    R6: { wbs: '3.1', priority: 'urgent', tags: ['Security', 'Audit'] },
+    R7: { wbs: '3.2', priority: 'high', tags: ['E2E', 'Lasttest'] },
+    R8: { wbs: '4.1', priority: 'medium', tags: ['Pilot'] },
+    R9: { wbs: '4.2', priority: 'high', tags: ['Go-Live', 'Release'] }
+  };
+  const plan = {
+    ...rawPlan,
+    tasks: rawPlan.tasks.map((t) => ({ ...t, ...(rMeta[t.id] ?? {}) }))
+  };
+  return plan;
 }
 
 export function createAndenSeilbahnDemoPlan(): ProjectPlan {
-  return {
+  const rawPlan: ProjectPlan = {
     id: ANDEN_SEILBAHN_PLAN_ID,
     revision: 1,
     meta: {
@@ -1025,16 +1057,60 @@ export function createAndenSeilbahnDemoPlan(): ProjectPlan {
       {
         id: 'anden-note-1',
         title: 'Wetterfenster Anden (4.200 m ü. M.)',
-        content: 'Betonarbeiten (B02) und Helikopter-Stützenmontage (M02) müssen vor Einsetzen der Regenzeit im November abgeschlossen sein. Pufferzeit bis Projektende 31.12.2027 beträgt 8 Kalendertage.',
+        content: 'Betonarbeiten (/B02) und Helikopter-Stützenmontage (/M02) müssen vor Einsetzen der Regenzeit im November abgeschlossen sein.\n\n- **Restpuffer** bis Projektende `2027-12-31`: **8 Kalendertage**\n- Abstimmung mit @Bauleitung Anden',
+        color: '#3B82F6',
+        pinned: true,
+        tags: ['Hochgebirge', 'Wetterfenster', 'Kritisch'],
+        taskIds: ['B02', 'M02'],
+        createdAt: '2027-01-19 14:15',
         updatedAt: '2027-01-19 14:15'
       },
       {
         id: 'anden-note-2',
-        title: 'Lieferengpass Frequenzumrichter (P04)',
-        content: 'P04 ist aktuell blockiert; kritischer Pfad läuft über E07 → F02 → F06 → L01 → L02 → L03 → M01 → M04 → M06 → M07 → M08.',
+        title: 'Lieferengpass Frequenzumrichter (/P04)',
+        content: '/P04 ist aktuell blockiert; kritischer Pfad läuft über `/E07 -> /F02 -> /F06 -> /L01 -> /L02 -> /L03 -> /M01 -> /M04 -> /M06 -> /M07 -> /M08`.\n\nBitte wöchentliches Lieferanten-Tracking durch @Einkauf Elektro.',
+        color: '#F43F5E',
+        pinned: true,
+        tags: ['Engpass', 'Lieferkette', 'SIL-3'],
+        taskIds: ['P04', 'F04', 'M05'],
+        createdAt: '2027-03-14 09:40',
         updatedAt: '2027-03-14 09:40'
+      },
+      {
+        id: 'anden-note-3',
+        title: 'Abnahmeprotokoll & Reserveübergabe (/M08)',
+        content: 'Für den Probebetrieb mit Lastfahrt (/M07) sind **EN 12929**-Nachweise und Bremsprüfberichte aus /F06 erforderlich.',
+        color: '#10B981',
+        pinned: false,
+        tags: ['Abnahme', 'EN-12929'],
+        taskIds: ['F06', 'M07', 'M08'],
+        createdAt: '2027-04-02 11:05',
+        updatedAt: '2027-04-02 11:05'
       }
     ]
+  };
+  const prefixIndex: Record<string, number> = { A: 1, E: 2, P: 3, F: 4, B: 5, L: 6, M: 7 };
+  const subCounters: Record<string, number> = {};
+  const priorityByCategory: Record<string, string> = {
+    auftrag: 'high',
+    projektierung: 'high',
+    einkauf: 'urgent',
+    fertigung: 'high',
+    tiefbau: 'urgent',
+    logistik: 'medium',
+    montage: 'urgent'
+  };
+  return {
+    ...rawPlan,
+    tasks: rawPlan.tasks.map((t) => {
+      const grp = t.id.charAt(0);
+      const sec = prefixIndex[grp] ?? 9;
+      subCounters[grp] = (subCounters[grp] ?? 0) + 1;
+      const wbs = `${sec}.${subCounters[grp]}`;
+      const priority = t['locked'] || t.id === 'P04' ? 'urgent' : (priorityByCategory[t.category ?? ''] ?? 'medium');
+      const tags = [t.category ?? 'anden', ...(t['locked'] ? ['meilenstein'] : [])];
+      return { ...t, wbs, priority, tags };
+    })
   };
 }
 
