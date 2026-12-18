@@ -6,7 +6,7 @@
 - **Betriebssystem:** Windows (x64)
 - **Node.js / npm:** `v26.15.0` / `11.21.3`
 - **Angular / CLI:** `@angular/core` `22.3.3`, `@angular/build` `22.3.2`, `@angular/cli` `22.3.2`
-- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `73.429 Bytes`, SHA-256: `aea1623f9260e6d35bccb000fa53f2ec011cb0dd00fd6d9cd2e87ee043c7a2a8`), `@jantt/core` `1.1.0`
+- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `73.700 Bytes`, SHA-256: `de48a26e87962f45f5d4cc148cda74f21c874872ecfe498159746908bdda8e48`), `@jantt/core` `1.1.0`
 - **Browser:** Playwright Chromium `v1259` (`Chrome for Testing 160.0.8195.19`)
 - **Installation des Testbrowsers:**
   ```sh
@@ -20,7 +20,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 - **`npm ls @angular/core @jantt/core ngx-jantt`:**
   - `@angular/core@22.3.3` (deduped)
   - `ngx-jantt@0.1.0` → `@jantt/core@1.1.0`
-- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Initial-Total: `~466 kB` / `~116 kB` transfer) inkl. reinem Node-Import-Nachweis für `ngx-jantt/rules` ohne `@angular/compiler`.
+- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Consumer-Initial-Total: `~373 kB`; Demo-Workspace: `466,19 kB` / `116,50 kB` transfer) inkl. reinem Node-Import-Nachweis für `ngx-jantt/rules` ohne `@angular/compiler`.
 
 ## 3. Behobene Befunde aus A6 und Code-Review (alle mit Regressionstests nachgeprüft)
 

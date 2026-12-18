@@ -1,6 +1,12 @@
 {
   "name": "angular-jantt",
   "version": "0.1.0",
+  "description": "Angular 22 workspace for the ngx-jantt library and Jantt Angular Workspace demo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josef94/Jantt.git",
+    "directory": "angular-jantt"
+  },
   "type": "module",
   "scripts": {
     "ng": "ng",

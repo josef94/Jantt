@@ -1,6 +1,6 @@
 # ngx-jantt
 
-Installierbare, wiederverwendbare Angular-Standalone-Gantt-Bibliothek auf Basis von `@jantt/core` (`1.1.0`).
+Installierbare, wiederverwendbare Angular-22-Standalone-Gantt-Bibliothek auf Basis von `@jantt/core` (`1.1.0`) — Teil von [josef94/Jantt](https://github.com/josef94/Jantt).
 
 - **Standalone-Komponente:** `<ngx-jantt>` — ein Import genügt, benötigte Jantt-Styles und Linkgriffe sind gekapselt enthalten.
 - **Unveränderliche Eingaben:** Die Host-App behält den bestätigten Plan; Änderungen werden erst nach erfolgreicher Regelprüfung einmalig über `(planChange)` gemeldet.
@@ -34,7 +34,10 @@ import { NgxJanttComponent, type ProjectPlan } from 'ngx-jantt';
   standalone: true,
   imports: [NgxJanttComponent],
   template: `
-    <ngx-jantt [plan]="plan()" (planChange)="plan.set($event)" />
+    <ngx-jantt
+      [(plan)]="plan"
+      [theme]="'swiss-light'"
+    />
   `
 })
 export class ProjektComponent {
@@ -50,6 +53,17 @@ export class ProjektComponent {
       { id: 'L1', source: 'A', target: 'B', type: 'FS', lagDays: 0 }
     ]
   });
+}
+```
+
+### Node / Backend / Worker ohne Angular (`ngx-jantt/rules`)
+
+```typescript
+import { checkProject } from 'ngx-jantt/rules';
+
+const result = checkProject(candidatePlan, confirmedPlan);
+if (!result.valid) {
+  console.error(result.issues);
 }
 ```
 

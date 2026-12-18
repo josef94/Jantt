@@ -2,9 +2,19 @@
   "name": "ngx-jantt",
   "version": "0.1.0",
   "type": "module",
-  "description": "Installable Angular standalone Gantt chart library powered by @jantt/core",
+  "description": "Installable Angular 22 standalone Gantt chart library powered by @jantt/core",
   "license": "MIT",
-  "keywords": ["angular", "gantt", "jantt", "timeline", "standalone"],
+  "author": "Josef Boeckle <josef.boeckle@gmail.com>",
+  "homepage": "https://github.com/josef94/Jantt/tree/main/angular-jantt/projects/ngx-jantt#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josef94/Jantt.git",
+    "directory": "angular-jantt/projects/ngx-jantt"
+  },
+  "bugs": {
+    "url": "https://github.com/josef94/Jantt/issues"
+  },
+  "keywords": ["angular", "angular-22", "gantt", "gantt-chart", "jantt", "timeline", "project-management", "standalone"],
   "peerDependencies": {
     "@angular/core": "^22.3.0"
   },
