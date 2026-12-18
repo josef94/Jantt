@@ -330,13 +330,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   openTaskFromWorkspace(taskId: string): void {
-    this.activeView.set('gantt');
-    queueMicrotask(() => {
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('resize'));
-      }
-      this.janttComp()?.openTask(taskId);
-    });
+    this.janttComp()?.openTask(taskId);
   }
 
   openAddTaskModal(status: TaskWorkflowStatus = 'not-started'): void {

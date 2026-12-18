@@ -6,7 +6,7 @@
 - **Betriebssystem:** Windows (x64)
 - **Node.js / npm:** `v26.15.0` / `11.21.3`
 - **Angular / CLI:** `@angular/core` `22.3.3`, `@angular/build` `22.3.2`, `@angular/cli` `22.3.2`
-- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `73.700 Bytes`, SHA-256: `de48a26e87962f45f5d4cc148cda74f21c874872ecfe498159746908bdda8e48`), `@jantt/core` `1.1.0`
+- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `78.601 Bytes`, SHA-256: `7ccd926867a658d09e9f4f760d49f9edc792b326ddaec9a3972a19604af670fd`), `@jantt/core` `1.1.0`
 - **Browser:** Playwright Chromium `v1259` (`Chrome for Testing 160.0.8195.19`)
 - **Installation des Testbrowsers:**
   ```sh

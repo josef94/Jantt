@@ -247,8 +247,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                     <select
                       class="kb-status-select"
                       [disabled]="readOnly()"
-                      [style.background]="statusDef.softBg"
-                      [style.border-color]="statusDef.accent"
+                      [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
                       (change)="updateStatus(task, $any($event.target).value)"
                     >
@@ -365,8 +364,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                 <select
                   class="kb-status-select"
                   [disabled]="readOnly()"
-                  [style.background]="statusDef.softBg"
-                  [style.border-color]="statusDef.accent"
+                  [style.--status-accent]="statusDef.accent"
                   [value]="statusDef.id"
                   (change)="updateStatus(task, $any($event.target).value)"
                 >

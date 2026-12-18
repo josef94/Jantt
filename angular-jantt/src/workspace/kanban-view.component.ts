@@ -104,7 +104,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
       </div>
 
       <!-- Kanban Columns Strip -->
-      <div class="kb-board">
+      <div class="kb-board" [class.is-all-cols]="showAllWorkflowCols()">
         @for (col of columns(); track col.id) {
           @let colTasks = tasksForColumn(col.id);
           @let wipLimit = wipLimits()[col.id] ?? 0;
@@ -161,7 +161,6 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                   class="kb-card"
                   [class.is-dimmed]="!!dimReason"
                   [class.is-dragging]="draggingId() === task.id"
-                  [style.border-left-color]="catColor"
                   [attr.draggable]="!readOnly() && editingTitleTaskId() !== task.id"
                   [attr.data-testid]="'kanban-card-' + task.id"
                   (dragstart)="onDragStart($event, task.id)"
@@ -260,8 +259,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                       class="kb-status-select"
                       [id]="'kanban-status-' + task.id"
                       [disabled]="readOnly()"
-                      [style.background]="statusDef.softBg"
-                      [style.border-color]="statusDef.accent"
+                      [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
                       (change)="changeStatus(task, $any($event.target).value)"
                     >

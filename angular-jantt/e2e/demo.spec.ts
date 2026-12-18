@@ -201,11 +201,21 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
     await page.goto(`${DEMO_URL}/?plan=anden-seilbahn&view=kanban&theme=swiss-light`);
     await page.getByTestId('demo-reset').click();
 
-    // 1. Kanban: Multi-Sort bar, 11-column mode & inline title edit
+    // 1. Kanban: Multi-Sort bar, 11-column mode & right slide-over drawer without view switch
     await expect(page.getByTestId('kanban-sort-chip-0')).toBeVisible();
     await page.getByTestId('kanban-mode-all').click();
     await expect(page.getByTestId('kanban-col-waiting')).toBeVisible();
     await page.getByTestId('kanban-mode-core').click();
+
+    await page.getByTestId('kanban-open-A04').click();
+    const drawer = page.getByTestId('ngx-jantt-dialog');
+    await expect(drawer).toBeVisible();
+    const drawerBox = await drawer.boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(drawerBox!.x).toBeGreaterThan(500);
+    expect(page.url()).toContain('view=kanban');
+    await page.getByTestId('ngx-jantt-dialog-cancel').click();
+    await expect(drawer).toBeHidden();
 
     // 2. Canvas view + Radar Minimap + Critical Path toggle
     await page.getByTestId('ws-tab-canvas').click();

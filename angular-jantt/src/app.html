@@ -1,8 +1,7 @@
 <div class="ws-app">
-  <!-- Tier 1: Swiss-Modern Global Navbar (mirrors live Jantt Playground) -->
+  <!-- Tier 1: Swiss-Modern Global Navbar (single crisp 48px row) -->
   <header class="ws-navbar" role="banner">
     <div class="ws-navbar-left">
-      <!-- Official Jantt { } Squircle Brand SVG -->
       <div class="ws-brand" title="Jantt Angular Workspace · ngx-jantt">
         <svg class="ws-brand-svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
           <defs>
@@ -19,56 +18,53 @@
           <rect x="11.5" y="19.3" width="6.5" height="3.2" rx="1.6" fill="#10B981" />
           <polygon points="20.5,18.9 22.7,20.9 20.5,22.9 18.3,20.9" fill="#F59E0B" />
         </svg>
-        <div class="ws-brand-text">
-          <span class="ws-brand-name">Jantt</span>
-          <span class="ws-brand-tag">Angular · ngx-jantt</span>
-        </div>
       </div>
 
       <button
         type="button"
-        class="ws-btn ws-btn-sm"
+        class="ws-btn-icon"
         [class.is-active]="showJsonPane()"
         data-testid="ws-toggle-json"
         title="JSON-Editor ein-/ausklappen (Strg+B)"
         (click)="showJsonPane.set(!showJsonPane())"
       >
-        {{ '{ }' }} JSON
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M9 3v18" />
+        </svg>
+        <span>JSON</span>
       </button>
 
-      <span class="ws-divider"></span>
-
-      <h1 class="ws-project-title" data-testid="demo-page-title">
+      <h1 class="ws-project-title" data-testid="demo-page-title" [title]="activePlan()?.meta?.title || ''">
         {{ activePlan()?.meta?.title || 'Projektplan wird geladen…' }}
       </h1>
 
       @if (activePlan(); as p) {
         <span class="ws-pill" data-testid="demo-revision">Revision {{ p.revision }}</span>
         @if (p.meta.end) {
-          <span class="ws-pill ws-pill-accent" data-testid="demo-meta-end">Frist: {{ p.meta.end }}</span>
+          <span class="ws-pill ws-pill-accent" data-testid="demo-meta-end">{{ p.meta.end }}</span>
         }
       }
     </div>
 
     <div class="ws-navbar-right">
-      <!-- Cluster 1: Workspace & Sharing -->
+      <!-- Cluster 1: Workspace, Sim Status & I/O -->
       <div class="ws-nav-cluster">
-        <span class="ws-pill ws-pill-sim" data-testid="demo-sim-badge">
-          Lokaler Testspeicher (simuliert · kein Echtserver)
+        <span class="ws-pill ws-pill-sim" data-testid="demo-sim-badge" title="Lokaler simulierter Testspeicher (kein Echtserver)">
+          Testspeicher
         </span>
-
+        <span class="ws-cluster-divider"></span>
         <button
           type="button"
-          class="ws-btn ws-btn-sm"
-          title="Plan teilen &amp; Link kopieren"
+          class="ws-cluster-btn"
+          title="Plan teilen &amp; #data-Link kopieren"
           data-testid="ws-share-btn"
           (click)="showShareModal.set(true)"
         >
           Teilen
         </button>
-
-        <label class="ws-btn ws-btn-sm ws-upload-btn" title="Importieren (.json, MS Project .xml, P6 .xer, .csv)">
-          ↑ Import
+        <label class="ws-cluster-btn ws-upload-btn" title="Importieren (.json, MS Project .xml, P6 .xer, .csv)">
+          Import
           <input
             type="file"
             accept=".json,.xml,.xer,.csv"
@@ -78,14 +74,13 @@
             (change)="onImportFile($event)"
           />
         </label>
-
         <select
-          class="ws-select ws-cluster-select"
+          class="ws-cluster-select"
           aria-label="Exportieren"
           data-testid="ws-export-select"
           (change)="onExport($any($event.target).value); $any($event.target).value = ''"
         >
-          <option value="">↓ Export…</option>
+          <option value="">Export</option>
           <option value="json">Plan JSON (.json)</option>
           <option value="csv">Tabelle (.csv)</option>
           <option value="svg">Timeline Grafik (.svg)</option>
@@ -99,7 +94,7 @@
       <div class="ws-nav-cluster">
         <button
           type="button"
-          class="ws-btn ws-btn-sm"
+          class="ws-cluster-btn"
           title="Rückgängig (Strg+Z)"
           data-testid="ws-undo"
           [disabled]="!canUndo()"
@@ -109,7 +104,7 @@
         </button>
         <button
           type="button"
-          class="ws-btn ws-btn-sm"
+          class="ws-cluster-btn"
           title="Wiederholen (Strg+Shift+Z)"
           data-testid="ws-redo"
           [disabled]="!canRedo()"
@@ -117,9 +112,10 @@
         >
           ↷
         </button>
+        <span class="ws-cluster-divider"></span>
         <button
           type="button"
-          class="ws-btn ws-btn-sm"
+          class="ws-cluster-btn ws-cmd-btn"
           title="Befehlspalette öffnen (Strg+K)"
           data-testid="ws-command-palette-btn"
           (click)="showCommandPalette.set(true)"
@@ -133,7 +129,7 @@
         <label class="ws-inline-control" title="Theme wechseln">
           <span class="sr-only">Theme</span>
           <select
-            class="ws-select ws-cluster-select"
+            class="ws-cluster-select"
             data-testid="ws-theme-select"
             [value]="activeTheme()"
             (change)="setTheme($any($event.target).value)"
@@ -150,10 +146,10 @@
             </optgroup>
           </select>
         </label>
-
+        <span class="ws-cluster-divider"></span>
         <button
           type="button"
-          class="ws-btn ws-btn-sm"
+          class="ws-cluster-btn"
           title="Tastenkombinationen (?)"
           data-testid="ws-shortcuts-btn"
           (click)="showShortcutsModal.set(true)"
@@ -164,177 +160,63 @@
     </div>
   </header>
 
-  <!-- Plan Switcher & Simulation Control Strip -->
-  <nav class="ws-plan-bar" aria-label="Projektwechsel und Demo-Steuerung">
-    <div class="ws-plan-controls">
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        [class.is-active]="selectedPlanId() === montagePlanId"
-        data-testid="demo-load-montage"
-        (click)="selectPlan(montagePlanId)"
-      >
-        Montageplan (3)
-      </button>
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        [class.is-active]="selectedPlanId() === projektplanId"
-        data-testid="demo-load-projektplan"
-        (click)="selectPlan(projektplanId)"
-      >
-        Pilotplan (8 AP)
-      </button>
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        [class.is-active]="selectedPlanId() === andenSeilbahnPlanId"
-        data-testid="demo-load-anden"
-        (click)="selectPlan(andenSeilbahnPlanId)"
-      >
-        Anden-Seilbahn (1 Jahr · 36 AP)
-      </button>
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        [class.is-active]="selectedPlanId() === roadmapPlanId"
-        data-testid="demo-load-roadmap"
-        (click)="selectPlan(roadmapPlanId)"
-      >
-        Roadmap &amp; Budget (9)
-      </button>
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        [class.is-active]="selectedPlanId() === unsupportedPlanId"
-        data-testid="demo-load-unsupported"
-        (click)="selectPlan(unsupportedPlanId)"
-      >
-        Sonderplan (Lesemodus)
-      </button>
-    </div>
+  <!-- Critical Alert / Conflict / Timeout Banners (shown only when triggered) -->
+  @if (state().error || state().conflict || state().uncertainSave) {
+    <div class="ws-banners">
+      @if (state().error) {
+        <div class="ws-banner ws-banner-error" role="alert" data-testid="demo-error">
+          {{ state().error }}
+        </div>
+      }
 
-    <div class="ws-simbar-right">
-      <label class="ws-toggle">
-        <input
-          type="checkbox"
-          data-testid="demo-readonly-toggle"
-          [checked]="manualReadOnly()"
-          (change)="manualReadOnly.set($any($event.target).checked)"
-        />
-        <span>Nur Lesen</span>
-      </label>
-
-      <label class="ws-inline-control">
-        <span>Simulation:</span>
-        <select
-          class="ws-select"
-          data-testid="demo-fault-select"
-          [value]="faultMode()"
-          (change)="onFaultModeChange($any($event.target).value)"
-        >
-          <option value="normal">Normal (localStorage)</option>
-          <option value="forbidden">HTTP 403 · Nur Leserechte</option>
-          <option value="rule_violation">HTTP 422 · Server-Regelverstoß</option>
-          <option value="version_conflict">HTTP 409 · Versionskonflikt</option>
-          <option value="connection_lost_committed">Timeout (bereits gespeichert)</option>
-          <option value="connection_lost_uncommitted">Timeout (nicht gespeichert)</option>
-        </select>
-      </label>
-
-      <button
-        type="button"
-        class="ws-btn ws-btn-sm"
-        data-testid="demo-reset"
-        (click)="resetDemoData()"
-      >
-        Demo zurücksetzen
-      </button>
-    </div>
-  </nav>
-
-  <!-- Status / Error / Conflict / Timeout Banners -->
-  <div class="ws-banners">
-    @if (interopNotice()) {
-      <div class="ws-banner ws-banner-info" role="status" data-testid="ws-interop-notice">
-        {{ interopNotice() }}
-      </div>
-    }
-
-    @if (state().statusMessage) {
-      <div class="ws-banner ws-banner-ok" role="status" data-testid="demo-status">
-        {{ state().statusMessage }}
-      </div>
-    }
-
-    @if (state().error) {
-      <div class="ws-banner ws-banner-error" role="alert" data-testid="demo-error">
-        {{ state().error }}
-      </div>
-    }
-
-    @if (state().conflict; as conflict) {
-      <section class="ws-panel ws-conflict-panel" data-testid="demo-conflict-panel">
-        <h2 class="ws-section-title">Versionskonflikt (simuliert)</h2>
-        <p>{{ conflict.message }}</p>
-        <div class="ws-conflict-compare">
-          <div>
-            <strong>Serverstand (Revision {{ conflict.serverPlan.revision }}):</strong>
-            <ul>
-              @for (t of conflict.serverPlan.tasks; track t.id) {
-                <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
-              }
-            </ul>
+      @if (state().conflict; as conflict) {
+        <section class="ws-panel ws-conflict-panel" data-testid="demo-conflict-panel">
+          <h2 class="ws-section-title">Versionskonflikt (simuliert)</h2>
+          <p>{{ conflict.message }}</p>
+          <div class="ws-conflict-compare">
+            <div>
+              <strong>Serverstand (Revision {{ conflict.serverPlan.revision }}):</strong>
+              <ul>
+                @for (t of conflict.serverPlan.tasks; track t.id) {
+                  <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
+                }
+              </ul>
+            </div>
+            <div>
+              <strong>Eigener Entwurf (zum Vergleich erhalten):</strong>
+              <ul>
+                @for (t of conflict.localDraft.tasks; track t.id) {
+                  <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
+                }
+              </ul>
+            </div>
           </div>
-          <div>
-            <strong>Eigener Entwurf (zum Vergleich erhalten):</strong>
-            <ul>
-              @for (t of conflict.localDraft.tasks; track t.id) {
-                <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
-              }
-            </ul>
+          <div class="ws-plan-controls">
+            <button type="button" class="ws-btn ws-btn-sm" data-testid="demo-conflict-keep-server" (click)="keepServerVersion()">
+              Serverstand übernehmen
+            </button>
+            <button type="button" class="ws-btn ws-btn-primary ws-btn-sm" data-testid="demo-conflict-apply-draft" (click)="applyLocalDraft()">
+              Eigenen Entwurf speichern
+            </button>
           </div>
-        </div>
-        <div class="ws-plan-controls">
-          <button
-            type="button"
-            class="ws-btn"
-            data-testid="demo-conflict-keep-server"
-            (click)="keepServerVersion()"
-          >
-            Serverstand übernehmen
-          </button>
-          <button
-            type="button"
-            class="ws-btn ws-btn-primary"
-            data-testid="demo-conflict-apply-draft"
-            (click)="applyLocalDraft()"
-          >
-            Eigenen Entwurf auf neuer Revision speichern
-          </button>
-        </div>
-      </section>
-    }
+        </section>
+      }
 
-    @if (state().uncertainSave; as uncertain) {
-      <section class="ws-panel ws-timeout-panel" data-testid="demo-timeout-panel">
-        <h2 class="ws-section-title">Unklarer Speicherstand nach Verbindungsabbruch (simuliert)</h2>
-        <p>{{ uncertain.message }}</p>
-        <div>
-          <button
-            type="button"
-            class="ws-btn ws-btn-primary"
-            data-testid="demo-timeout-verify"
-            (click)="recoverAfterTimeout()"
-          >
-            Speicherstand prüfen (ohne Doppelspeicherung)
-          </button>
-        </div>
-      </section>
-    }
-  </div>
+      @if (state().uncertainSave; as uncertain) {
+        <section class="ws-panel ws-timeout-panel" data-testid="demo-timeout-panel">
+          <h2 class="ws-section-title">Unklarer Speicherstand nach Verbindungsabbruch (simuliert)</h2>
+          <p>{{ uncertain.message }}</p>
+          <div>
+            <button type="button" class="ws-btn ws-btn-primary ws-btn-sm" data-testid="demo-timeout-verify" (click)="recoverAfterTimeout()">
+              Speicherstand prüfen (ohne Doppelspeicherung)
+            </button>
+          </div>
+        </section>
+      }
+    </div>
+  }
 
-  <!-- Main Workspace Split Area -->
+  <!-- Main Full-Bleed Split Workspace -->
   @if (activePlan(); as currentPlan) {
     <main class="ws-workspace-main">
       @if (showJsonPane()) {
@@ -359,7 +241,7 @@
       }
 
       <div class="ws-chart-card">
-        <!-- Tier 2: View Switcher Bar (matches Playground segmented tabs) -->
+        <!-- Tier 2: View Switcher + Compact Plan/Sim Controls (single 42px row) -->
         <div class="ws-view-nav-bar">
           <div class="ws-view-tabs" role="tablist" aria-label="Ansichten">
             <button
@@ -371,7 +253,11 @@
               data-testid="ws-tab-gantt"
               (click)="setView('gantt')"
             >
-              <span class="ws-tab-dot" style="background: #38BDF8;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                <polyline points="2 17 12 22 22 17" />
+                <polyline points="2 12 12 17 22 12" />
+              </svg>
               Timeline
             </button>
             <button
@@ -383,7 +269,9 @@
               data-testid="ws-tab-canvas"
               (click)="setView('canvas')"
             >
-              <span class="ws-tab-dot" style="background: #A855F7;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
               Canvas
             </button>
             <button
@@ -395,7 +283,12 @@
               data-testid="ws-tab-kanban"
               (click)="setView('kanban')"
             >
-              <span class="ws-tab-dot" style="background: #F59E0B;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M8 7v7" />
+                <path d="M12 7v4" />
+                <path d="M16 7v9" />
+              </svg>
               Kanban
             </button>
             <button
@@ -407,7 +300,10 @@
               data-testid="ws-tab-tasks"
               (click)="setView('tasks')"
             >
-              <span class="ws-tab-dot" style="background: #10B981;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
               Aufgaben
             </button>
             <button
@@ -419,7 +315,9 @@
               data-testid="ws-tab-analytics"
               (click)="setView('analytics')"
             >
-              <span class="ws-tab-dot" style="background: #F43F5E;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+              </svg>
               Health &amp; PM
             </button>
             <button
@@ -431,23 +329,77 @@
               data-testid="ws-tab-notes"
               (click)="setView('notes')"
             >
-              <span class="ws-tab-dot" style="background: #06B6D4;"></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
+                <path d="M15 3v4a2 2 0 0 0 2 2h4" />
+              </svg>
               Notizen
               @if (notesCount() > 0) {
                 <span class="ws-tab-badge">{{ notesCount() }}</span>
               }
             </button>
           </div>
+
+          <div class="ws-nav-bar-right">
+            <div class="ws-plan-pills" role="group" aria-label="Demo-Projekte">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === montagePlanId" data-testid="demo-load-montage" (click)="selectPlan(montagePlanId)">
+                Montage
+              </button>
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === projektplanId" data-testid="demo-load-projektplan" (click)="selectPlan(projektplanId)">
+                Pilot
+              </button>
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === andenSeilbahnPlanId" data-testid="demo-load-anden" (click)="selectPlan(andenSeilbahnPlanId)">
+                Anden (36)
+              </button>
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === roadmapPlanId" data-testid="demo-load-roadmap" (click)="selectPlan(roadmapPlanId)">
+                Roadmap
+              </button>
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === unsupportedPlanId" data-testid="demo-load-unsupported" (click)="selectPlan(unsupportedPlanId)">
+                Sonderplan
+              </button>
+            </div>
+
+            <div class="ws-nav-cluster ws-sim-cluster">
+              <label class="ws-cluster-check" title="Manueller Lesemodus">
+                <input
+                  type="checkbox"
+                  data-testid="demo-readonly-toggle"
+                  [checked]="manualReadOnly()"
+                  (change)="manualReadOnly.set($any($event.target).checked)"
+                />
+                <span>Lesen</span>
+              </label>
+              <span class="ws-cluster-divider"></span>
+              <select
+                class="ws-cluster-select"
+                aria-label="Speicher-Simulation"
+                data-testid="demo-fault-select"
+                [value]="faultMode()"
+                (change)="onFaultModeChange($any($event.target).value)"
+              >
+                <option value="normal">Normal</option>
+                <option value="forbidden">HTTP 403</option>
+                <option value="rule_violation">HTTP 422</option>
+                <option value="version_conflict">HTTP 409</option>
+                <option value="connection_lost_committed">Timeout (OK)</option>
+                <option value="connection_lost_uncommitted">Timeout (Offen)</option>
+              </select>
+              <span class="ws-cluster-divider"></span>
+              <button type="button" class="ws-cluster-btn" data-testid="demo-reset" title="Demo zurücksetzen" (click)="resetDemoData()">
+                Reset
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- Tier 3: Global Filter, Search & Focus Bar (hidden on Notes like Playground) -->
+        <!-- Tier 3: Unified Task Action & Filter Toolbar (hidden on Notes like Playground) -->
         @if (activeView() !== 'notes') {
           <div class="ws-view-toolbar" data-testid="ws-global-toolbar">
             <div class="ws-view-toolbar-left">
               @if (!effectiveReadOnly()) {
                 <button
                   type="button"
-                  class="ws-btn ws-btn-primary ws-btn-sm"
+                  class="ws-toolbar-add-btn"
                   data-testid="ws-global-add-task"
                   (click)="openAddTaskModal('not-started')"
                 >
@@ -457,54 +409,30 @@
 
               <input
                 type="search"
-                class="ws-search-input ws-global-search"
-                [placeholder]="currentPlan.tasks.length + ' Aufgaben global filtern…'"
+                class="ws-toolbar-search"
+                [placeholder]="currentPlan.tasks.length + ' Aufgaben suchen…'"
                 data-testid="ws-global-search"
                 [value]="filterService.searchQuery()"
                 (input)="filterService.searchQuery.set($any($event.target).value)"
               />
 
-              <div class="ws-focus-pills" role="group" aria-label="Zeitfokus">
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active]="filterService.datePreset() === 'all'"
-                  (click)="filterService.datePreset.set('all')"
-                >
+              <div class="ws-focus-group" role="group" aria-label="Zeitfokus">
+                <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'all'" (click)="filterService.datePreset.set('all')">
                   Alle
                 </button>
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active]="filterService.datePreset() === 'today'"
-                  data-testid="ws-focus-today"
-                  (click)="filterService.datePreset.set('today')"
-                >
+                <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'today'" data-testid="ws-focus-today" (click)="filterService.datePreset.set('today')">
                   Heute
                 </button>
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active]="filterService.datePreset() === 'week'"
-                  data-testid="ws-focus-week"
-                  (click)="filterService.datePreset.set('week')"
-                >
+                <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'week'" data-testid="ws-focus-week" (click)="filterService.datePreset.set('week')">
                   Woche
                 </button>
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active]="filterService.datePreset() === 'overdue'"
-                  data-testid="ws-focus-overdue"
-                  (click)="filterService.datePreset.set('overdue')"
-                >
+                <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'overdue'" data-testid="ws-focus-overdue" (click)="filterService.datePreset.set('overdue')">
                   Überfällig
                 </button>
                 @if (filterService.hasAnyActive()) {
                   <button
                     type="button"
-                    class="ws-btn ws-btn-sm"
-                    [title]="filterService.nonMatchingMode() === 'dim' ? 'Nicht passende Aufgaben abblenden' : 'Nicht passende Aufgaben ausblenden'"
+                    class="ws-focus-btn"
                     data-testid="ws-focus-mode-toggle"
                     (click)="filterService.nonMatchingMode.set(filterService.nonMatchingMode() === 'dim' ? 'hide' : 'dim')"
                   >
@@ -526,155 +454,130 @@
             </div>
 
             <div class="ws-view-toolbar-right">
-              <div class="ws-popover-anchor">
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active]="filterEval().activeFilterCount > 0"
-                  data-testid="ws-filters-btn"
-                  (click)="showFiltersPopover.set(!showFiltersPopover()); showExclusionsPopover.set(false)"
-                >
-                  Filter
-                  @if (filterEval().activeFilterCount > 0) {
-                    <span class="ws-count-badge">{{ filterEval().activeFilterCount }}</span>
-                  }
-                </button>
+              <div class="ws-toolbar-cluster">
+                <div class="ws-popover-anchor">
+                  <button
+                    type="button"
+                    class="ws-cluster-btn"
+                    [class.is-active]="filterEval().activeFilterCount > 0"
+                    data-testid="ws-filters-btn"
+                    (click)="showFiltersPopover.set(!showFiltersPopover()); showExclusionsPopover.set(false)"
+                  >
+                    Filter ⌄
+                    @if (filterEval().activeFilterCount > 0) {
+                      <span class="ws-count-badge">{{ filterEval().activeFilterCount }}</span>
+                    }
+                  </button>
 
-                @if (showFiltersPopover()) {
-                  <div class="ws-popover-panel" data-testid="ws-filters-popover">
-                    <div class="ws-pop-section">
-                      <strong>Erledigte Aufgaben</strong>
-                      <div class="ws-seg-group">
-                        <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'show'" (click)="filterService.completedMode.set('show')">Anzeigen</button>
-                        <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'dim'" (click)="filterService.completedMode.set('dim')">Abblenden</button>
-                        <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'hide'" (click)="filterService.completedMode.set('hide')">Ausblenden</button>
-                      </div>
-                    </div>
-
-                    <div class="ws-pop-section">
-                      <strong>Kategorien</strong>
-                      <div class="ws-pop-chips">
-                        @for (c of availableCategories(); track c.id) {
-                          <button
-                            type="button"
-                            class="ws-filter-pill"
-                            [class.is-active]="filterService.categories().includes(c.id)"
-                            (click)="filterService.toggleInList(filterService.categories, c.id)"
-                          >
-                            <span class="ws-dot" [style.background]="c.color"></span>
-                            {{ c.label }}
-                          </button>
-                        }
-                      </div>
-                    </div>
-
-                    <div class="ws-pop-section">
-                      <strong>Priorität</strong>
-                      <div class="ws-pop-chips">
-                        @for (p of ['urgent', 'high', 'medium', 'low']; track p) {
-                          <button
-                            type="button"
-                            class="ws-filter-pill"
-                            [class.is-active]="filterService.priorities().includes(p)"
-                            (click)="filterService.toggleInList(filterService.priorities, p)"
-                          >
-                            {{ p }}
-                          </button>
-                        }
-                      </div>
-                    </div>
-
-                    <div class="ws-pop-section">
-                      <strong>Merkmale</strong>
-                      <div class="ws-pop-chips">
-                        <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('critical')" (click)="filterService.toggleInList(filterService.flags, 'critical')">Kritisch</button>
-                        <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('locked')" (click)="filterService.toggleInList(filterService.flags, 'locked')">Gesperrt</button>
-                        <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('overdue')" (click)="filterService.toggleInList(filterService.flags, 'overdue')">Überfällig</button>
-                      </div>
-                    </div>
-
-                    @if (availableAssignees().length > 0) {
+                  @if (showFiltersPopover()) {
+                    <div class="ws-popover-panel" data-testid="ws-filters-popover">
                       <div class="ws-pop-section">
-                        <strong>Verantwortlich</strong>
+                        <strong>Erledigte Aufgaben</strong>
+                        <div class="ws-seg-group">
+                          <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'show'" (click)="filterService.completedMode.set('show')">Anzeigen</button>
+                          <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'dim'" (click)="filterService.completedMode.set('dim')">Abblenden</button>
+                          <button type="button" class="ws-seg-btn" [class.is-active]="filterService.completedMode() === 'hide'" (click)="filterService.completedMode.set('hide')">Ausblenden</button>
+                        </div>
+                      </div>
+                      <div class="ws-pop-section">
+                        <strong>Kategorien</strong>
                         <div class="ws-pop-chips">
-                          @for (a of availableAssignees().slice(0, 10); track a) {
-                            <button
-                              type="button"
-                              class="ws-filter-pill"
-                              [class.is-active]="filterService.assignees().includes(a)"
-                              (click)="filterService.toggleInList(filterService.assignees, a)"
-                            >
-                              {{ a }}
+                          @for (c of availableCategories(); track c.id) {
+                            <button type="button" class="ws-filter-pill" [class.is-active]="filterService.categories().includes(c.id)" (click)="filterService.toggleInList(filterService.categories, c.id)">
+                              <span class="ws-dot" [style.background]="c.color"></span>
+                              {{ c.label }}
                             </button>
                           }
                         </div>
                       </div>
-                    }
-                  </div>
-                }
-              </div>
-
-              <div class="ws-popover-anchor">
-                <button
-                  type="button"
-                  class="ws-btn ws-btn-sm"
-                  [class.is-active-danger]="filterEval().activeExclusionCount > 0"
-                  data-testid="ws-exclusions-btn"
-                  (click)="showExclusionsPopover.set(!showExclusionsPopover()); showFiltersPopover.set(false)"
-                >
-                  Ausschlüsse
-                  @if (filterEval().activeExclusionCount > 0) {
-                    <span class="ws-count-badge is-danger">{{ filterEval().activeExclusionCount }}</span>
+                      <div class="ws-pop-section">
+                        <strong>Priorität</strong>
+                        <div class="ws-pop-chips">
+                          @for (p of ['urgent', 'high', 'medium', 'low']; track p) {
+                            <button type="button" class="ws-filter-pill" [class.is-active]="filterService.priorities().includes(p)" (click)="filterService.toggleInList(filterService.priorities, p)">
+                              {{ p }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                      <div class="ws-pop-section">
+                        <strong>Merkmale</strong>
+                        <div class="ws-pop-chips">
+                          <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('critical')" (click)="filterService.toggleInList(filterService.flags, 'critical')">Kritisch</button>
+                          <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('locked')" (click)="filterService.toggleInList(filterService.flags, 'locked')">Gesperrt</button>
+                          <button type="button" class="ws-filter-pill" [class.is-active]="filterService.flags().includes('overdue')" (click)="filterService.toggleInList(filterService.flags, 'overdue')">Überfällig</button>
+                        </div>
+                      </div>
+                      @if (availableAssignees().length > 0) {
+                        <div class="ws-pop-section">
+                          <strong>Verantwortlich</strong>
+                          <div class="ws-pop-chips">
+                            @for (a of availableAssignees().slice(0, 10); track a) {
+                              <button type="button" class="ws-filter-pill" [class.is-active]="filterService.assignees().includes(a)" (click)="filterService.toggleInList(filterService.assignees, a)">
+                                {{ a }}
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
                   }
-                </button>
+                </div>
 
-                @if (showExclusionsPopover()) {
-                  <div class="ws-popover-panel" data-testid="ws-exclusions-popover">
-                    @if (filterEval().conflictCount > 0) {
-                      <div class="ws-badge ws-badge-warn">
-                        ⚠ {{ filterEval().conflictCount }} Regelkonflikt(e) mit aktivem Filter
-                      </div>
+                <span class="ws-cluster-divider"></span>
+
+                <div class="ws-popover-anchor">
+                  <button
+                    type="button"
+                    class="ws-cluster-btn"
+                    [class.is-active-danger]="filterEval().activeExclusionCount > 0"
+                    data-testid="ws-exclusions-btn"
+                    (click)="showExclusionsPopover.set(!showExclusionsPopover()); showFiltersPopover.set(false)"
+                  >
+                    Ausschlüsse ⌄
+                    @if (filterEval().activeExclusionCount > 0) {
+                      <span class="ws-count-badge is-danger">{{ filterEval().activeExclusionCount }}</span>
                     }
-                    <div class="ws-pop-section">
-                      <strong>Kategorien ausschließen</strong>
-                      <div class="ws-pop-chips">
-                        @for (c of availableCategories(); track c.id) {
-                          <button
-                            type="button"
-                            class="ws-filter-pill"
-                            [class.is-active]="filterService.excludeCategories().includes(c.id)"
-                            (click)="filterService.toggleInList(filterService.excludeCategories, c.id)"
-                          >
-                            Ohne {{ c.label }}
-                          </button>
-                        }
+                  </button>
+
+                  @if (showExclusionsPopover()) {
+                    <div class="ws-popover-panel" data-testid="ws-exclusions-popover">
+                      @if (filterEval().conflictCount > 0) {
+                        <div class="ws-badge ws-badge-warn">
+                          ⚠ {{ filterEval().conflictCount }} Regelkonflikt(e)
+                        </div>
+                      }
+                      <div class="ws-pop-section">
+                        <strong>Kategorien ausschließen</strong>
+                        <div class="ws-pop-chips">
+                          @for (c of availableCategories(); track c.id) {
+                            <button type="button" class="ws-filter-pill" [class.is-active]="filterService.excludeCategories().includes(c.id)" (click)="filterService.toggleInList(filterService.excludeCategories, c.id)">
+                              Ohne {{ c.label }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                      <div class="ws-pop-section">
+                        <strong>Priorität ausschließen</strong>
+                        <div class="ws-pop-chips">
+                          @for (p of ['urgent', 'high', 'medium', 'low']; track p) {
+                            <button type="button" class="ws-filter-pill" [class.is-active]="filterService.excludePriorities().includes(p)" (click)="filterService.toggleInList(filterService.excludePriorities, p)">
+                              Ohne {{ p }}
+                            </button>
+                          }
+                        </div>
                       </div>
                     </div>
-                    <div class="ws-pop-section">
-                      <strong>Priorität ausschließen</strong>
-                      <div class="ws-pop-chips">
-                        @for (p of ['urgent', 'high', 'medium', 'low']; track p) {
-                          <button
-                            type="button"
-                            class="ws-filter-pill"
-                            [class.is-active]="filterService.excludePriorities().includes(p)"
-                            (click)="filterService.toggleInList(filterService.excludePriorities, p)"
-                          >
-                            Ohne {{ p }}
-                          </button>
-                        }
-                      </div>
-                    </div>
-                  </div>
-                }
+                  }
+                </div>
               </div>
             </div>
           </div>
         }
 
         <div class="ws-view-host">
-          <!-- Keep Timeline mounted when switching views so zoom, scroll, and critical-path toggles persist -->
-          <div [hidden]="activeView() !== 'gantt'">
+          <!-- Keep Timeline mounted; inactive state keeps ngx-jantt's fixed right slide-over drawer active across views -->
+          <div class="ws-gantt-layer" [class.is-inactive]="activeView() !== 'gantt'">
             <ngx-jantt
               #janttComp
               [plan]="currentPlan"
@@ -752,6 +655,22 @@
       </div>
     </main>
 
+    <!-- Non-blocking Floating Status Toasts (keep workspace height completely clean) -->
+    @if (state().statusMessage || interopNotice()) {
+      <div class="ws-toast-stack" aria-live="polite">
+        @if (interopNotice()) {
+          <div class="ws-toast ws-toast-info" role="status" data-testid="ws-interop-notice">
+            <span>{{ interopNotice() }}</span>
+          </div>
+        }
+        @if (state().statusMessage) {
+          <div class="ws-toast ws-toast-ok" role="status" data-testid="demo-status">
+            <span>✓ {{ state().statusMessage }}</span>
+          </div>
+        }
+      </div>
+    }
+
     <!-- Command Palette (Ctrl+K) -->
     @if (showCommandPalette()) {
       <app-command-palette
@@ -775,11 +694,11 @@
       <app-shortcuts-modal (closed)="showShortcutsModal.set(false)" />
     }
 
-    <!-- Quick Add Task Modal (for Kanban/Tasks/Canvas/Analytics) -->
+    <!-- Quick Add Task Slide-Over Drawer (for Kanban/Tasks/Canvas/Analytics) -->
     @if (quickCreateStatus(); as targetStatus) {
-      <div class="ws-modal-backdrop" (click)="quickCreateStatus.set(null)">
+      <div class="ws-drawer-backdrop" (click)="quickCreateStatus.set(null)">
         <form
-          class="ws-modal-card"
+          class="ws-drawer-panel"
           role="dialog"
           aria-modal="true"
           aria-label="Neue Aufgabe erstellen"
@@ -787,51 +706,56 @@
           (click)="$event.stopPropagation()"
           (submit)="submitQuickTask($event)"
         >
-          <div class="ws-modal-head">
-            <h3>Neue Aufgabe anlegen</h3>
-            <button type="button" class="ws-btn ws-btn-sm" (click)="quickCreateStatus.set(null)">×</button>
+          <header class="ws-drawer-head">
+            <div>
+              <span class="ws-small ws-muted">SCHNELLANLAGE</span>
+              <h3>Neue Aufgabe anlegen</h3>
+            </div>
+            <button type="button" class="ngx-jantt-drawer-close" (click)="quickCreateStatus.set(null)">✕</button>
+          </header>
+          <div class="ws-drawer-body">
+            <label class="ws-modal-field">
+              <span class="ws-small"><strong>Titel *</strong></span>
+              <input
+                type="text"
+                required
+                class="ws-search-input"
+                placeholder="z. B. Montageprüfung Phase 2"
+                [value]="quickTaskTitle()"
+                (input)="quickTaskTitle.set($any($event.target).value)"
+                autofocus
+              />
+            </label>
+            <div class="ws-modal-row-2">
+              <label class="ws-modal-field">
+                <span class="ws-small"><strong>Startdatum</strong></span>
+                <input type="date" required class="ws-search-input" [value]="quickTaskStart()" (change)="quickTaskStart.set($any($event.target).value)" />
+              </label>
+              <label class="ws-modal-field">
+                <span class="ws-small"><strong>Enddatum</strong></span>
+                <input type="date" required class="ws-search-input" [value]="quickTaskEnd()" (change)="quickTaskEnd.set($any($event.target).value)" />
+              </label>
+            </div>
+            <div class="ws-modal-row-2">
+              <label class="ws-modal-field">
+                <span class="ws-small"><strong>Priorität</strong></span>
+                <select class="ws-select" [value]="quickTaskPriority()" (change)="quickTaskPriority.set($any($event.target).value)">
+                  <option value="urgent">Dringend</option>
+                  <option value="high">Hoch</option>
+                  <option value="medium" [selected]="quickTaskPriority() === 'medium'">Mittel</option>
+                  <option value="low">Niedrig</option>
+                </select>
+              </label>
+              <label class="ws-modal-field">
+                <span class="ws-small"><strong>Verantwortlich</strong></span>
+                <input type="text" class="ws-search-input" placeholder="Team / Person" [value]="quickTaskAssignee()" (input)="quickTaskAssignee.set($any($event.target).value)" />
+              </label>
+            </div>
           </div>
-          <label class="ws-modal-field">
-            <span class="ws-small"><strong>Titel *</strong></span>
-            <input
-              type="text"
-              required
-              class="ws-search-input"
-              placeholder="z. B. Montageprüfung Phase 2"
-              [value]="quickTaskTitle()"
-              (input)="quickTaskTitle.set($any($event.target).value)"
-              autofocus
-            />
-          </label>
-          <div class="ws-modal-row-2">
-            <label class="ws-modal-field">
-              <span class="ws-small"><strong>Startdatum</strong></span>
-              <input type="date" required class="ws-search-input" [value]="quickTaskStart()" (change)="quickTaskStart.set($any($event.target).value)" />
-            </label>
-            <label class="ws-modal-field">
-              <span class="ws-small"><strong>Enddatum</strong></span>
-              <input type="date" required class="ws-search-input" [value]="quickTaskEnd()" (change)="quickTaskEnd.set($any($event.target).value)" />
-            </label>
-          </div>
-          <div class="ws-modal-row-2">
-            <label class="ws-modal-field">
-              <span class="ws-small"><strong>Priorität</strong></span>
-              <select class="ws-select" [value]="quickTaskPriority()" (change)="quickTaskPriority.set($any($event.target).value)">
-                <option value="urgent">Dringend</option>
-                <option value="high">Hoch</option>
-                <option value="medium" [selected]="quickTaskPriority() === 'medium'">Mittel</option>
-                <option value="low">Niedrig</option>
-              </select>
-            </label>
-            <label class="ws-modal-field">
-              <span class="ws-small"><strong>Verantwortlich</strong></span>
-              <input type="text" class="ws-search-input" placeholder="Team / Person" [value]="quickTaskAssignee()" (input)="quickTaskAssignee.set($any($event.target).value)" />
-            </label>
-          </div>
-          <div class="ws-copy-actions">
+          <footer class="ws-drawer-foot">
             <button type="button" class="ws-btn ws-btn-sm" (click)="quickCreateStatus.set(null)">Abbrechen</button>
             <button type="submit" class="ws-btn ws-btn-primary ws-btn-sm" [disabled]="!quickTaskTitle().trim()">Speichern</button>
-          </div>
+          </footer>
         </form>
       </div>
     }

@@ -4,8 +4,8 @@
 
 Geprüft wurden das erzeugte npm-Archiv `artifacts/ngx-jantt-0.1.0.tgz`, der vollständige Angular-Workspace `angular-jantt`, die öffentliche Typdeklaration `dist/ngx-jantt/types/ngx-jantt.d.ts`, die Lizenzdateien sowie die unabhängige Consumer-Installation und die Browserabnahme — einschließlich einer gezielten Code-Prüfung mit eigenständigen Regressionstests.
 
-- **Archiv:** `artifacts/ngx-jantt-0.1.0.tgz` (`73.700 Bytes`, entpackt `329.897 Bytes`)
-- **SHA-256:** `de48a26e87962f45f5d4cc148cda74f21c874872ecfe498159746908bdda8e48`
+- **Archiv:** `artifacts/ngx-jantt-0.1.0.tgz` (`78.601 Bytes`, entpackt `359.987 Bytes`)
+- **SHA-256:** `7ccd926867a658d09e9f4f760d49f9edc792b326ddaec9a3972a19604af670fd`
 - **Enthaltene Dateien:** `LICENSE`, `README.md`, `THIRD_PARTY_NOTICES.md`, `fesm2022/ngx-jantt-rules.mjs`, `fesm2022/ngx-jantt.mjs`, `fesm2022/ngx-jantt.mjs.map`, `fesm2022/schedule-rules-*.mjs`, `package.json`, `types/ngx-jantt-rules.d.ts`, `types/ngx-jantt.d.ts`, `types/schedule-rules-*.d.ts`
 - **Ausschlussprüfung:** Keine Demo-Dateien, keine Beispielpläne (`agenten/`), keine Tests (`*.spec.*`, `e2e/`), keine privaten Konfigurationen, kein `node_modules`, kein `tslib`-Import im FESM2022-Bundle.
 - **Unveränderter Jantt-Kern:** Alle bestehenden Quellpakete im übergeordneten Jantt-Repository (`packages/`, `apps/`, `cli/`) blieben unverändert (`@jantt/core` `1.1.0` unverändert aus npm bezogen); im Root-Verzeichnis wurde ausschließlich `README.md` um die Dokumentation für `angular-jantt/` ergänzt.
