@@ -1,0 +1,199 @@
+import { expect, test } from '@playwright/test';
+
+const DEMO_URL = 'http://127.0.0.1:4302';
+
+test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
+  test('D1. Montage +2 Tage bleibt nach vollständigem Neuladen erhalten', async ({ page }) => {
+    await page.goto(DEMO_URL);
+    await page.getByTestId('demo-reset').click();
+
+    await expect(page.getByTestId('demo-sim-badge')).toBeVisible();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 1');
+
+    // Open Montage dialog and shift +2 days -> Probelauf 16.-18., Endabnahme 19.-21.
+    const barA = page.locator('.jantt-task-bar[data-task-id="A"]');
+    await expect(barA).toBeVisible();
+    await barA.click();
+    const dialog = page.getByTestId('ngx-jantt-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId('ngx-jantt-input-start').fill('2027-01-12');
+    await dialog.getByTestId('ngx-jantt-input-end').fill('2027-01-15');
+    await dialog.getByTestId('ngx-jantt-dialog-save').click();
+
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+
+    // Reload page completely and verify persisted dates & revision
+    await page.reload();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+    await page.locator('.jantt-task-bar[data-task-id="B"]').click();
+    await expect(dialog.getByTestId('ngx-jantt-input-start')).toHaveValue('2027-01-16');
+    await expect(dialog.getByTestId('ngx-jantt-input-end')).toHaveValue('2027-01-18');
+    await dialog.getByTestId('ngx-jantt-dialog-cancel').click();
+  });
+
+  test('D2. Zweiter Plan (8 AP, Frist 19.02.2027) und Sonderplan im automatischen Lesemodus', async ({ page }) => {
+    await page.goto(DEMO_URL);
+    await page.getByTestId('demo-load-projektplan').click();
+    await expect(page.getByTestId('demo-meta-end')).toContainText('2027-02-19');
+    await expect(page.getByTestId('ngx-jantt-task-count')).toContainText('8 Aufgaben');
+    await expect(page.getByTestId('demo-page-title')).toContainText('Pilotplan');
+
+    // Load unsupported plan -> opens automatically in read-only mode with explanation
+    await page.getByTestId('demo-load-unsupported').click();
+    await expect(page.getByTestId('ngx-jantt-unsupported-banner')).toBeVisible();
+    await expect(page.getByTestId('ngx-jantt-readonly-badge')).toBeVisible();
+  });
+
+  test('D3. Simulierte Ablehnung (403), Versionskonflikt (409) und Timeout-Prüfung', async ({ page }) => {
+    await page.goto(DEMO_URL);
+    await page.getByTestId('demo-reset').click();
+
+    // 403 Forbidden simulation
+    await page.getByTestId('demo-fault-select').selectOption('forbidden');
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    const dialog = page.getByTestId('ngx-jantt-dialog');
+    await dialog.getByTestId('ngx-jantt-input-title').fill('Verbotene Änderung');
+    await dialog.getByTestId('ngx-jantt-dialog-save').click();
+    await expect(page.getByTestId('demo-error')).toContainText('403');
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 1');
+
+    // 409 Version conflict simulation -> preserves local draft & loads server state
+    await page.getByTestId('demo-fault-select').selectOption('version_conflict');
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    await dialog.getByTestId('ngx-jantt-input-title').fill('Mein Konfliktentwurf');
+    await dialog.getByTestId('ngx-jantt-dialog-save').click();
+    await expect(page.getByTestId('demo-conflict-panel')).toBeVisible();
+    await expect(page.getByTestId('demo-conflict-panel')).toContainText('Mein Konfliktentwurf');
+    await page.getByTestId('demo-conflict-keep-server').click();
+    await expect(page.getByTestId('demo-conflict-panel')).toBeHidden();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+
+    // Timeout (already committed) -> verify adopts Revision 3 without double save
+    await page.getByTestId('demo-fault-select').selectOption('connection_lost_committed');
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    await dialog.getByTestId('ngx-jantt-input-title').fill('Nach Timeout gespeichert');
+    await dialog.getByTestId('ngx-jantt-dialog-save').click();
+    await expect(page.getByTestId('demo-timeout-panel')).toBeVisible();
+    await page.getByTestId('demo-timeout-verify').click();
+    await expect(page.getByTestId('demo-timeout-panel')).toBeHidden();
+    await expect(page.getByTestId('demo-status')).toContainText('kein erneutes Senden');
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 3');
+  });
+
+  test('D4. Swiss-Light Workspace: Ansichten (Kanban, Aufgaben, Analytics, Notizen), JSON-Editor, Theme & Undo', async ({ page }) => {
+    await page.goto(`${DEMO_URL}/?view=gantt&theme=swiss-light`);
+    await page.getByTestId('demo-reset').click();
+
+    // Load 9-task Roadmap & Budget template
+    await page.getByTestId('demo-load-roadmap').click();
+    await expect(page.getByTestId('demo-page-title')).toContainText('Roadmap & Budget');
+
+    // Switch to Kanban and move task R7 to in-progress
+    await page.getByTestId('ws-tab-kanban').click();
+    await expect(page.getByTestId('ws-kanban-view')).toBeVisible();
+    const statusSelect = page.locator('#kanban-status-R7');
+    await statusSelect.selectOption('in-progress');
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+
+    // Undo reverts revision cleanly
+    await page.getByTestId('ws-undo').click();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 3');
+
+    // Tasks view filter
+    await page.getByTestId('ws-tab-tasks').click();
+    await expect(page.getByTestId('ws-tasks-view')).toBeVisible();
+
+    // Analytics & Monte Carlo simulation
+    await page.getByTestId('ws-tab-analytics').click();
+    await expect(page.getByTestId('ws-analytics-view')).toBeVisible();
+    await page.getByTestId('ws-run-montecarlo').click();
+    await expect(page.getByTestId('ws-montecarlo-result')).toBeVisible();
+
+    // Notes view
+    await page.getByTestId('ws-tab-notes').click();
+    await expect(page.getByTestId('ws-notes-view')).toBeVisible();
+
+    // Toggle JSON split pane & switch theme
+    await page.getByTestId('ws-tab-gantt').click();
+    await page.getByTestId('ws-toggle-json').click();
+    await expect(page.getByTestId('ws-json-valid')).toBeVisible();
+    await page.getByTestId('ws-theme-select').selectOption('swiss-dark');
+    await expect.poll(() => page.url()).toContain('theme=swiss-dark');
+  });
+
+  test('D5. Großprojekt Lastenseilbahn Anden (1 Jahr, 36 Aufgaben, 57 Links) lädt in Timeline & Analytics', async ({ page }) => {
+    await page.goto(`${DEMO_URL}/?plan=anden-seilbahn&view=gantt&theme=swiss-light`);
+    await expect(page.getByTestId('demo-page-title')).toContainText('Lastenseilbahn Anden');
+    await expect(page.getByTestId('demo-meta-end')).toContainText('2027-12-31');
+    await expect(page.getByTestId('ngx-jantt-task-count')).toContainText('36 Aufgaben');
+    await expect(page.locator('.jantt-task-bar')).toHaveCount(36);
+
+    await page.getByTestId('ws-tab-analytics').click();
+    await expect(page.getByTestId('ws-analytics-view')).toContainText('36 / 57');
+  });
+
+  test('D6. Regressionen: Dropdowns, Fortschritt, Zoom-Erhalt, Monte-Carlo-Reset, URL-Sync & JSON-Schutz', async ({ page }) => {
+    await page.goto(`${DEMO_URL}/?plan=anden-seilbahn&view=gantt&theme=swiss-light`);
+    await page.getByTestId('demo-reset').click();
+
+    // 1. Theme select shows active swiss-light (not swiss-dark)
+    await expect(page.getByTestId('ws-theme-select')).toHaveValue('swiss-light');
+
+    // 2. Switch Timeline to month zoom, switch to Kanban and back -> zoom persists
+    const monthBtn = page.locator('.jantt-scale-btn', { hasText: 'month' });
+    await monthBtn.click();
+    await expect(monthBtn).toHaveClass(/is-active/);
+
+    await page.getByTestId('ws-tab-kanban').click();
+    await expect(page.getByTestId('ws-kanban-view')).toBeVisible();
+
+    // 3. Kanban dropdowns reflect each card's real status & reset progress when moved back to not-started
+    await expect(page.locator('#kanban-status-A01')).toHaveValue('completed');
+    await expect(page.locator('#kanban-status-E02')).toHaveValue('in-progress');
+    await expect(page.locator('#kanban-status-P04')).toHaveValue('blocked');
+    await expect(page.locator('#kanban-status-P03')).toHaveValue('not-started');
+
+    await page.locator('#kanban-status-E02').selectOption('not-started');
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+
+    // Switch back to Timeline -> month zoom preserved
+    await page.getByTestId('ws-tab-gantt').click();
+    await expect(page.locator('.jantt-scale-btn', { hasText: 'month' })).toHaveClass(/is-active/);
+
+    // 4. Tasks table: E02 progress reset to 0%, category filter resets on project switch
+    await page.getByTestId('ws-tab-tasks').click();
+    await expect(
+      page.locator('.ws-table tbody tr', { has: page.getByTestId('tasks-open-E02') })
+    ).toContainText('0%');
+    await page.locator('.ws-filter-pill', { hasText: 'montage' }).click();
+
+    // 5. Analytics Monte Carlo: realistic probability (~50% on Anden) & resets on project switch
+    await page.getByTestId('ws-tab-analytics').click();
+    await page.getByTestId('ws-run-montecarlo').click();
+    await expect(page.getByTestId('ws-montecarlo-result')).toBeVisible();
+    const mcText = (await page.getByTestId('ws-montecarlo-result').textContent()) || '';
+    expect(mcText).not.toContain('65%');
+
+    // Switch to Montageplan -> URL updates ?plan=linie-04 & stale Monte Carlo clears
+    await page.getByTestId('demo-load-montage').click();
+    await expect.poll(() => page.url()).toContain('plan=linie-04');
+    await expect(page.getByTestId('ws-montecarlo-result')).toHaveCount(0);
+
+    // 6. Tasks category filter reset automatically on plan switch
+    await page.getByTestId('ws-tab-tasks').click();
+    await expect(page.locator('.ws-table tbody tr')).toHaveCount(3);
+
+    // 7. JSON editor: no error in read-only mode on Sonderplan, and blocks changing plan.id
+    await page.getByTestId('ws-toggle-json').click();
+    const ta = page.getByTestId('ws-json-textarea');
+    const validJson = JSON.parse(await ta.inputValue());
+    validJson.id = 'anderer-plan';
+    await ta.fill(JSON.stringify(validJson, null, 2));
+    await expect(page.getByTestId('ws-json-invalid')).toBeVisible();
+    await expect(page.getByTestId('ws-json-apply')).toBeDisabled();
+
+    await page.getByTestId('demo-load-unsupported').click();
+    await expect(page.getByTestId('ws-json-readonly')).toBeVisible();
+    await expect(page.getByTestId('ws-json-error')).toHaveCount(0);
+  });
+});

@@ -1,0 +1,357 @@
+@import '@jantt/core/theme.css';
+
+ngx-jantt {
+  display: block;
+  width: 100%;
+  font-family: var(--jantt-font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  color: var(--jantt-text, #0f172a);
+}
+
+.ngx-jantt-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.ngx-jantt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--jantt-surface, #f8fafc);
+  border: 1px solid var(--jantt-border, #cbd5e1);
+  border-radius: 10px;
+}
+
+.ngx-jantt-header-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ngx-jantt-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--jantt-text, #0f172a);
+}
+
+.ngx-jantt-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--jantt-accent-glow, rgba(2, 132, 199, 0.12));
+  color: var(--jantt-accent, #036a9e);
+  border: 1px solid var(--jantt-border-subtle, #bae6fd);
+}
+
+.ngx-jantt-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ngx-jantt-status-readonly {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.ngx-jantt-status-saving {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+
+.ngx-jantt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ngx-jantt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--jantt-border, #cbd5e1);
+  background: var(--jantt-surface-solid, #ffffff);
+  color: var(--jantt-text, #0f172a);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ngx-jantt-btn:hover:not(:disabled) {
+  background: var(--jantt-surface-hover, #f1f5f9);
+  border-color: var(--jantt-border-strong, #94a3b8);
+}
+
+.ngx-jantt-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ngx-jantt-btn-primary {
+  background: var(--jantt-accent, #036a9e);
+  border-color: var(--jantt-accent, #036a9e);
+  color: var(--jantt-accent-contrast, #ffffff);
+}
+
+.ngx-jantt-btn-primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.ngx-jantt-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ngx-jantt-banner-warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #78350f;
+}
+
+.ngx-jantt-banner-error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.ngx-jantt-banner-dismiss {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.ngx-jantt-canvas-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 440px;
+  height: clamp(460px, 60vh, 700px);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ngx-jantt-canvas-wrap.is-saving {
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.ngx-jantt-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* Suppress @jantt/core's built-in sidebar drawer so only the Angular dialog opens */
+.ngx-jantt-hidden-sidebar,
+.ngx-jantt-hidden-sidebar * {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Prevent unauthorized lock toggling on task bars when canEditLocks is false */
+.ngx-jantt-locks-fixed .jantt-lock-btn,
+.ngx-jantt-locks-fixed button[title*='lock' i],
+.ngx-jantt-locks-fixed button[aria-label*='lock' i] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* Keep link ports and resize handles separated and easy to grab without external CSS */
+.ngx-jantt-canvas .jantt-task-bar {
+  overflow: visible;
+}
+
+.ngx-jantt-canvas .jantt-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 9;
+}
+
+.ngx-jantt-canvas .jantt-link-port {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  z-index: 8;
+}
+
+.ngx-jantt-canvas .jantt-link-port-left,
+.ngx-jantt-canvas .jantt-link-port[data-port='in'] {
+  left: -14px;
+}
+
+.ngx-jantt-canvas .jantt-link-port-right,
+.ngx-jantt-canvas .jantt-link-port[data-port='out'] {
+  right: -14px;
+}
+
+.ngx-jantt-canvas .jantt-task-bar:focus-visible,
+.ngx-jantt-canvas .jantt-label-row:focus-visible,
+.ngx-jantt-canvas [data-task-id]:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+/* Built-in Angular task detail dialog */
+.ngx-jantt-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10000;
+}
+
+.ngx-jantt-dialog {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--jantt-surface-solid, #ffffff);
+  color: var(--jantt-text, #0f172a);
+  border-radius: 12px;
+  border: 1px solid var(--jantt-border, #cbd5e1);
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ngx-jantt-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ngx-jantt-dialog-header h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.ngx-jantt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ngx-jantt-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jantt-text-muted, #334155);
+}
+
+.ngx-jantt-field input[type='text'],
+.ngx-jantt-field input[type='date'],
+.ngx-jantt-field select {
+  padding: 8px 10px;
+  border: 1px solid var(--jantt-border, #cbd5e1);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--jantt-text, #0f172a);
+  background: var(--jantt-bg, #ffffff);
+}
+
+.ngx-jantt-field input:disabled {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.ngx-jantt-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ngx-jantt-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ngx-jantt-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ngx-jantt-color-swatch.is-selected {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 2px #ffffff inset;
+}
+
+.ngx-jantt-predecessors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.ngx-jantt-predecessor-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ngx-jantt-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ngx-jantt-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}

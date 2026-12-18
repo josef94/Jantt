@@ -1,0 +1,398 @@
+<div class="ws-app">
+  <!-- Swiss-Modern Top Navbar (mirrors Jantt Playground ?view=gantt&theme=swiss-light) -->
+  <header class="ws-navbar">
+    <div class="ws-navbar-left">
+      <div class="ws-brand">
+        <span class="ws-logo" aria-hidden="true">J</span>
+        <div class="ws-brand-text">
+          <span class="ws-brand-name">Jantt</span>
+          <span class="ws-brand-tag">Angular · ngx-jantt</span>
+        </div>
+      </div>
+
+      <span class="ws-divider"></span>
+
+      <h1 class="ws-project-title" data-testid="demo-page-title">
+        {{ activePlan()?.meta?.title || 'Projektplan wird geladen…' }}
+      </h1>
+
+      @if (activePlan(); as p) {
+        <span class="ws-pill" data-testid="demo-revision">Revision {{ p.revision }}</span>
+        @if (p.meta.end) {
+          <span class="ws-pill ws-pill-accent" data-testid="demo-meta-end">Frist: {{ p.meta.end }}</span>
+        }
+      }
+    </div>
+
+    <div class="ws-navbar-right">
+      <button
+        type="button"
+        class="ws-btn"
+        [class.is-active]="showJsonPane()"
+        data-testid="ws-toggle-json"
+        (click)="showJsonPane.set(!showJsonPane())"
+      >
+        {{ '{ }' }} JSON
+      </button>
+
+      <button
+        type="button"
+        class="ws-btn"
+        title="Rückgängig"
+        data-testid="ws-undo"
+        [disabled]="!canUndo()"
+        (click)="undo()"
+      >
+        ↶
+      </button>
+      <button
+        type="button"
+        class="ws-btn"
+        title="Wiederholen"
+        data-testid="ws-redo"
+        [disabled]="!canRedo()"
+        (click)="redo()"
+      >
+        ↷
+      </button>
+
+      <label class="ws-inline-control" title="Theme wechseln">
+        <span class="sr-only">Theme</span>
+        <select
+          class="ws-select"
+          data-testid="ws-theme-select"
+          [value]="activeTheme()"
+          (change)="setTheme($any($event.target).value)"
+        >
+          @for (t of themes; track t.id) {
+            <option [value]="t.id" [selected]="activeTheme() === t.id">{{ t.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="ws-btn ws-upload-btn" title="Importieren (.json, MS Project .xml, P6 .xer, .csv)">
+        ↑ Import
+        <input
+          type="file"
+          accept=".json,.xml,.xer,.csv"
+          hidden
+          data-testid="ws-import-input"
+          [disabled]="effectiveReadOnly()"
+          (change)="onImportFile($event)"
+        />
+      </label>
+
+      <select
+        class="ws-select"
+        aria-label="Exportieren"
+        data-testid="ws-export-select"
+        (change)="onExport($any($event.target).value); $any($event.target).value = ''"
+      >
+        <option value="">↓ Export…</option>
+        <option value="json">Plan JSON (.json)</option>
+        <option value="csv">Tabelle (.csv)</option>
+        <option value="svg">Timeline Grafik (.svg)</option>
+        <option value="xml">MS Project (.xml)</option>
+        <option value="xer">Primavera P6 (.xer)</option>
+        <option value="html">Executive Report (.html)</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- View Switcher + Project & Simulation Strip -->
+  <nav class="ws-subbar" aria-label="Ansichten und Projektwechsel">
+    <div class="ws-view-tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="ws-tab"
+        [class.is-active]="activeView() === 'gantt'"
+        [attr.aria-selected]="activeView() === 'gantt'"
+        data-testid="ws-tab-gantt"
+        (click)="setView('gantt')"
+      >
+        Timeline
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ws-tab"
+        [class.is-active]="activeView() === 'kanban'"
+        [attr.aria-selected]="activeView() === 'kanban'"
+        data-testid="ws-tab-kanban"
+        (click)="setView('kanban')"
+      >
+        Kanban
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ws-tab"
+        [class.is-active]="activeView() === 'tasks'"
+        [attr.aria-selected]="activeView() === 'tasks'"
+        data-testid="ws-tab-tasks"
+        (click)="setView('tasks')"
+      >
+        Aufgaben
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ws-tab"
+        [class.is-active]="activeView() === 'analytics'"
+        [attr.aria-selected]="activeView() === 'analytics'"
+        data-testid="ws-tab-analytics"
+        (click)="setView('analytics')"
+      >
+        Analytics & Budget
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ws-tab"
+        [class.is-active]="activeView() === 'notes'"
+        [attr.aria-selected]="activeView() === 'notes'"
+        data-testid="ws-tab-notes"
+        (click)="setView('notes')"
+      >
+        Notizen
+      </button>
+    </div>
+
+    <div class="ws-plan-controls">
+      <button
+        type="button"
+        class="ws-btn-sm"
+        [class.is-active]="selectedPlanId() === montagePlanId"
+        data-testid="demo-load-montage"
+        (click)="selectPlan(montagePlanId)"
+      >
+        Montageplan (3)
+      </button>
+      <button
+        type="button"
+        class="ws-btn-sm"
+        [class.is-active]="selectedPlanId() === projektplanId"
+        data-testid="demo-load-projektplan"
+        (click)="selectPlan(projektplanId)"
+      >
+        Pilotplan (8 AP)
+      </button>
+      <button
+        type="button"
+        class="ws-btn-sm"
+        [class.is-active]="selectedPlanId() === andenSeilbahnPlanId"
+        data-testid="demo-load-anden"
+        (click)="selectPlan(andenSeilbahnPlanId)"
+      >
+        Anden-Seilbahn (1 Jahr · 36 AP)
+      </button>
+      <button
+        type="button"
+        class="ws-btn-sm"
+        [class.is-active]="selectedPlanId() === roadmapPlanId"
+        data-testid="demo-load-roadmap"
+        (click)="selectPlan(roadmapPlanId)"
+      >
+        Roadmap & Budget (9)
+      </button>
+      <button
+        type="button"
+        class="ws-btn-sm"
+        [class.is-active]="selectedPlanId() === unsupportedPlanId"
+        data-testid="demo-load-unsupported"
+        (click)="selectPlan(unsupportedPlanId)"
+      >
+        Sonderplan (Lesemodus)
+      </button>
+    </div>
+  </nav>
+
+  <!-- Compact Simulation & Persistence Bar (clearly marked local test store) -->
+  <section class="ws-simbar" aria-label="Speicher-Simulation und Demo-Steuerung">
+    <span class="ws-pill ws-pill-sim" data-testid="demo-sim-badge">
+      Lokaler Testspeicher (simuliert · kein Echtserver)
+    </span>
+
+    <div class="ws-simbar-right">
+      <label class="ws-toggle">
+        <input
+          type="checkbox"
+          data-testid="demo-readonly-toggle"
+          [checked]="manualReadOnly()"
+          (change)="manualReadOnly.set($any($event.target).checked)"
+        />
+        <span>Nur Lesen</span>
+      </label>
+
+      <label class="ws-inline-control">
+        <span>Simulation:</span>
+        <select
+          class="ws-select"
+          data-testid="demo-fault-select"
+          [value]="faultMode()"
+          (change)="onFaultModeChange($any($event.target).value)"
+        >
+          <option value="normal">Normal (localStorage)</option>
+          <option value="forbidden">HTTP 403 · Nur Leserechte</option>
+          <option value="rule_violation">HTTP 422 · Server-Regelverstoß</option>
+          <option value="version_conflict">HTTP 409 · Versionskonflikt</option>
+          <option value="connection_lost_committed">Timeout (bereits gespeichert)</option>
+          <option value="connection_lost_uncommitted">Timeout (nicht gespeichert)</option>
+        </select>
+      </label>
+
+      <button
+        type="button"
+        class="ws-btn-sm"
+        data-testid="demo-reset"
+        (click)="resetDemoData()"
+      >
+        Demo zurücksetzen
+      </button>
+    </div>
+  </section>
+
+  <!-- Status / Error / Conflict / Timeout Banners -->
+  <div class="ws-banners">
+    @if (interopNotice()) {
+      <div class="ws-banner ws-banner-info" role="status" data-testid="ws-interop-notice">
+        {{ interopNotice() }}
+      </div>
+    }
+
+    @if (state().statusMessage) {
+      <div class="ws-banner ws-banner-ok" role="status" data-testid="demo-status">
+        {{ state().statusMessage }}
+      </div>
+    }
+
+    @if (state().error) {
+      <div class="ws-banner ws-banner-error" role="alert" data-testid="demo-error">
+        {{ state().error }}
+      </div>
+    }
+
+    @if (state().conflict; as conflict) {
+      <section class="ws-panel ws-conflict-panel" data-testid="demo-conflict-panel">
+        <h2 class="ws-section-title">Versionskonflikt (simuliert)</h2>
+        <p>{{ conflict.message }}</p>
+        <div class="ws-conflict-compare">
+          <div>
+            <strong>Serverstand (Revision {{ conflict.serverPlan.revision }}):</strong>
+            <ul>
+              @for (t of conflict.serverPlan.tasks; track t.id) {
+                <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
+              }
+            </ul>
+          </div>
+          <div>
+            <strong>Eigener Entwurf (zum Vergleich erhalten):</strong>
+            <ul>
+              @for (t of conflict.localDraft.tasks; track t.id) {
+                <li>{{ t.id }}: {{ t.title }} ({{ t.start }} – {{ t.end }})</li>
+              }
+            </ul>
+          </div>
+        </div>
+        <div class="ws-plan-controls">
+          <button
+            type="button"
+            class="ws-btn"
+            data-testid="demo-conflict-keep-server"
+            (click)="keepServerVersion()"
+          >
+            Serverstand übernehmen
+          </button>
+          <button
+            type="button"
+            class="ws-btn ws-btn-primary"
+            data-testid="demo-conflict-apply-draft"
+            (click)="applyLocalDraft()"
+          >
+            Eigenen Entwurf auf neuer Revision speichern
+          </button>
+        </div>
+      </section>
+    }
+
+    @if (state().uncertainSave; as uncertain) {
+      <section class="ws-panel ws-timeout-panel" data-testid="demo-timeout-panel">
+        <h2 class="ws-section-title">Unklarer Speicherstand nach Verbindungsabbruch (simuliert)</h2>
+        <p>{{ uncertain.message }}</p>
+        <div>
+          <button
+            type="button"
+            class="ws-btn ws-btn-primary"
+            data-testid="demo-timeout-verify"
+            (click)="recoverAfterTimeout()"
+          >
+            Speicherstand prüfen (ohne Doppelspeicherung)
+          </button>
+        </div>
+      </section>
+    }
+  </div>
+
+  <!-- Main Workspace Split Area (optional live JSON pane + active view) -->
+  @if (activePlan(); as currentPlan) {
+    <main class="ws-main" [class.has-json]="showJsonPane()">
+      @if (showJsonPane()) {
+        <app-json-editor-pane
+          [plan]="currentPlan"
+          [readOnly]="effectiveReadOnly()"
+          (planChange)="onPlanChange($event)"
+        />
+      }
+
+      <div class="ws-view-host">
+        <!-- Keep Timeline mounted when switching views so zoom, scroll, and critical-path toggles persist -->
+        <div [hidden]="activeView() !== 'gantt'">
+          <ngx-jantt
+            #janttComp
+            [plan]="currentPlan"
+            [readOnly]="manualReadOnly()"
+            [saving]="state().saving"
+            [theme]="activeTheme()"
+            (planChange)="onPlanChange($event)"
+            (taskSelected)="onTaskSelected($event)"
+            (failed)="onFailed($event)"
+          />
+        </div>
+
+        @switch (activeView()) {
+          @case ('kanban') {
+            <app-kanban-view
+              [plan]="currentPlan"
+              [readOnly]="effectiveReadOnly()"
+              (planChange)="onPlanChange($event)"
+              (taskSelect)="openTaskFromWorkspace($event)"
+            />
+          }
+          @case ('tasks') {
+            <app-tasks-view
+              [plan]="currentPlan"
+              [readOnly]="effectiveReadOnly()"
+              (planChange)="onPlanChange($event)"
+              (taskSelect)="openTaskFromWorkspace($event)"
+            />
+          }
+          @case ('analytics') {
+            @defer (on immediate) {
+              <app-analytics-view [plan]="currentPlan" />
+            } @placeholder {
+              <p class="ws-muted">Analytics & Budget werden geladen…</p>
+            }
+          }
+          @case ('notes') {
+            <app-notes-view
+              [plan]="currentPlan"
+              [readOnly]="effectiveReadOnly()"
+              (planChange)="onPlanChange($event)"
+            />
+          }
+        }
+      </div>
+    </main>
+  }
+</div>

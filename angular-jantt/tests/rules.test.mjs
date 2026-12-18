@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  checkProject,
+  inspectPlanSupport,
+  resolveProjectSchedule
+} from '../projects/ngx-jantt/src/lib/rules/schedule-rules.ts';
+import { checkPlan, resolvePlanSchedule } from '../src/plan.ts';
+import { toJantt } from '../projects/ngx-jantt/src/lib/adapter/project-adapter.ts';
+
+function montageProject() {
+  return {
+    id: 'linie-04',
+    revision: 1,
+    meta: { title: 'Inbetriebnahme', start: '2027-01-10', end: '2027-01-29', defaultGapDays: 1 },
+    tasks: [
+      { id: 'A', title: 'Montage', start: '2027-01-10', end: '2027-01-13', category: 'bau' },
+      { id: 'B', title: 'Probelauf', start: '2027-01-14', end: '2027-01-16', category: 'test' },
+      { id: 'C', title: 'Endabnahme', start: '2027-01-17', end: '2027-01-19', category: 'abnahme' },
+      { id: 'D', title: 'Doku (unabhängig)', start: '2027-01-11', end: '2027-01-12', category: 'test' }
+    ],
+    links: [
+      { id: 'L1', source: 'A', target: 'B', type: 'FS', lagDays: 0 },
+      { id: 'L2', source: 'B', target: 'C', type: 'FS', lagDays: 0 }
+    ]
+  };
+}
+
+test('A2.1 Vorwärtsverschiebung betrifft nur abhängige Nachfolger, Eingabedaten bleiben unverändert', () => {
+  const confirmed = montageProject();
+  const candidate = structuredClone(confirmed);
+  candidate.tasks[0].start = '2027-01-12';
+  candidate.tasks[0].end = '2027-01-15';
+  const candidateBefore = structuredClone(candidate);
+
+  const res = checkProject(candidate, confirmed);
+  assert.equal(res.ok, true, res.reason);
+  assert.deepEqual(candidate, candidateBefore, 'Eingabeplan darf nicht mutiert werden');
+
+  const byId = new Map(res.plan.tasks.map((t) => [t.id, t]));
+  assert.equal(byId.get('B').start, '2027-01-16');
+  assert.equal(byId.get('B').end, '2027-01-18');
+  assert.equal(byId.get('C').start, '2027-01-19');
+  assert.equal(byId.get('C').end, '2027-01-21');
+  assert.equal(byId.get('D').start, '2027-01-11', 'Unabhängige Aufgabe darf nicht wandern');
+  assert.equal(byId.get('D').end, '2027-01-12');
+});
+
+test('A2.2 Mehrere Vorgänger erzwingen spätesten Folgestart unter Erhalt der Dauer', () => {
+  const plan = {
+    id: 'multi-pred',
+    revision: 1,
+    meta: { end: '2027-02-10' },
+    tasks: [
+      { id: 'P1', title: 'Vorgänger 1', start: '2027-01-10', end: '2027-01-12' },
+      { id: 'P2', title: 'Vorgänger 2', start: '2027-01-10', end: '2027-01-18' },
+      { id: 'S', title: 'Nachfolger', start: '2027-01-13', end: '2027-01-15' }
+    ],
+    links: [
+      { id: 'L1', source: 'P1', target: 'S', type: 'FS', lagDays: 0 },
+      { id: 'L2', source: 'P2', target: 'S', type: 'FS', lagDays: 0 }
+    ]
+  };
+
+  const res = checkProject(plan);
+  assert.equal(res.ok, true, res.reason);
+  const succ = res.plan.tasks.find((t) => t.id === 'S');
+  assert.equal(succ.start, '2027-01-19');
+  assert.equal(succ.end, '2027-01-21', 'Dauer von 3 Kalendertagen bleibt erhalten');
+});
+
+test('A2.3 Gesperrte Aufgabe: direkte Änderung und Verschiebung durch Vorgänger werden abgelehnt', () => {
+  const confirmed = montageProject();
+  confirmed.tasks[1].locked = true;
+
+  // Direct move of locked task
+  const directEdit = structuredClone(confirmed);
+  directEdit.tasks[1].start = '2027-01-15';
+  directEdit.tasks[1].end = '2027-01-17';
+  const r1 = checkProject(directEdit, confirmed);
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, 'LOCKED_TASK_MODIFIED');
+
+  // Predecessor pushes into locked successor
+  const pushed = structuredClone(confirmed);
+  pushed.tasks[0].start = '2027-01-12';
+  pushed.tasks[0].end = '2027-01-15';
+  const r2 = checkProject(pushed, confirmed);
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'LOCKED_TASK_CONFLICT');
+});
+
+test('A2.4 Zyklus, ungültiges Datum, fehlender Vorgänger und Host-Regel liefern stabile Fehlercodes', () => {
+  const base = montageProject();
+
+  // Cycle
+  const cyclic = structuredClone(base);
+  cyclic.links.push({ id: 'L3', source: 'C', target: 'A', type: 'FS', lagDays: 0 });
+  const rCycle = checkProject(cyclic, base);
+  assert.equal(rCycle.ok, false);
+  assert.equal(rCycle.code, 'CYCLE_DETECTED');
+
+  // Invalid date
+  const badDate = structuredClone(base);
+  badDate.tasks[0].end = '2027-02-30';
+  const rDate = checkProject(badDate, base);
+  assert.equal(rDate.ok, false);
+  assert.equal(rDate.code, 'INVALID_DATE');
+
+  // Missing predecessor
+  const missing = structuredClone(base);
+  missing.links.push({ id: 'L4', source: 'GHOST', target: 'C', type: 'FS', lagDays: 0 });
+  const rMissing = checkProject(missing, base);
+  assert.equal(rMissing.ok, false);
+  assert.equal(rMissing.code, 'MISSING_PREDECESSOR');
+
+  // Custom host rule
+  const rRule = checkProject(base, base, () => 'Freitagssperre aktiv');
+  assert.equal(rRule.ok, false);
+  assert.equal(rRule.code, 'CUSTOM_RULE_REJECTED');
+  assert.equal(rRule.reason, 'Freitagssperre aktiv');
+});
+
+test('A2.5 Nicht unterstützte Beziehungstypen, Versatz und Kalender melden Lesemodus-Begründung', () => {
+  const unsupported = montageProject();
+  unsupported.links[0].type = 'SS';
+  unsupported.links[1].lagDays = 2;
+  unsupported.meta.useWorkingDays = true;
+
+  const support = inspectPlanSupport(unsupported);
+  assert.equal(support.supported, false);
+  assert.equal(support.readOnlyReasons.length, 3);
+});
+
+test('A2.6 Identische Ergebnisse zwischen Paket-API (checkProject) und Beispiel-API (checkPlan)', () => {
+  const ids = Array.from({ length: 30 }, (_, i) => String(30 - i));
+  const project = {
+    id: 'parity-30',
+    revision: 1,
+    meta: { title: 'Parität', end: '2027-01-29', defaultGapDays: 1 },
+    tasks: ids.map((id) => ({
+      id,
+      title: `Task ${id}`,
+      start: '2026-12-01',
+      end: '2026-12-02',
+      category: 'c'
+    })),
+    links: ids.slice(1).map((id, i) => ({
+      id: `L${i + 1}`,
+      source: ids[i],
+      target: id,
+      type: 'FS',
+      lagDays: 0
+    }))
+  };
+
+  const reversedProject = { ...project, tasks: [...project.tasks].reverse() };
+  const pkgResult = checkProject(reversedProject);
+  const pkgResolved = resolveProjectSchedule(reversedProject);
+
+  const legacyJantt = toJantt(reversedProject);
+  const legacyResolved = resolvePlanSchedule(legacyJantt);
+  const legacyCheck = checkPlan(legacyResolved);
+
+  assert.equal(pkgResult.ok, true);
+  assert.equal(legacyCheck.ok, true);
+  assert.deepEqual(
+    pkgResolved.tasks.map((t) => [t.id, t.start, t.end]),
+    legacyResolved.tasks.map((t) => [t.id, t.start, t.end]),
+    'Paket und Beispiel liefern exakt identische Termine und Zeilenfolge'
+  );
+  assert.equal(pkgResolved.tasks.find((t) => t.id === '1').end, '2027-01-29');
+});
+
+test('A2.7 checkPlan und checkProject(autoResolve:false) lehnen verletzte FS-Abhängigkeiten ab', () => {
+  const violated = montageProject();
+  violated.tasks[1].start = '2027-01-10';
+  violated.tasks[1].end = '2027-01-12';
+
+  const legacyRes = checkPlan(violated);
+  assert.equal(legacyRes.ok, false, 'checkPlan muss verletzte Abhängigkeit ablehnen');
+  assert.equal(legacyRes.code, 'DEPENDENCY_VIOLATED');
+
+  const strictRes = checkProject(violated, undefined, undefined, { autoResolve: false });
+  assert.equal(strictRes.ok, false);
+  assert.equal(strictRes.code, 'DEPENDENCY_VIOLATED');
+});
+
+test('A2.8 Abweichendes defaultGapDays (!== 1) und nicht unterstützte Links werden abgelehnt bzw. als Lesemodus erkannt', () => {
+  const gapPlan = montageProject();
+  gapPlan.meta.defaultGapDays = 2;
+
+  const support = inspectPlanSupport(gapPlan);
+  assert.equal(support.supported, false);
+  assert.ok(support.readOnlyReasons.some((r) => r.includes('defaultGapDays')));
+
+  const checkGap = checkProject(gapPlan);
+  assert.equal(checkGap.ok, false);
+  assert.equal(checkGap.code, 'UNSUPPORTED_FEATURE');
+
+  const ssPlan = montageProject();
+  ssPlan.links[0].type = 'SS';
+  const checkSs = checkProject(ssPlan);
+  assert.equal(checkSs.ok, false);
+  assert.equal(checkSs.code, 'UNSUPPORTED_FEATURE');
+});
+
+test('A2.9 Sperrstatus (locked) darf ohne allowLockChanges nicht aufgehoben oder gesetzt werden', () => {
+  const confirmed = montageProject();
+  confirmed.tasks[1].locked = true;
+
+  const unlockedAttempt = structuredClone(confirmed);
+  unlockedAttempt.tasks[1].locked = false;
+
+  const denied = checkProject(unlockedAttempt, confirmed);
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, 'LOCKED_TASK_MODIFIED');
+
+  const allowed = checkProject(unlockedAttempt, confirmed, undefined, { allowLockChanges: true });
+  assert.equal(allowed.ok, true, allowed.reason);
+});
+

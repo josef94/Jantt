@@ -1,0 +1,478 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  ViewEncapsulation,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core';
+import { getTheme, type JanttData } from '@jantt/core';
+import { toJantt } from '../adapter/project-adapter';
+import { inspectPlanSupport } from '../rules/schedule-rules';
+import { JanttChartBridge } from './jantt-chart-bridge';
+import {
+  NgxJanttDialogComponent,
+  type TaskDialogSaveEvent
+} from '../dialog/ngx-jantt-dialog.component';
+import {
+  createNextTaskId,
+  processChartCommit,
+  processDialogSave
+} from '../integration/change-pipeline';
+import type {
+  JanttFailureEvent,
+  PlanRule,
+  ProjectPlan,
+  ProjectTask
+} from '../contracts/project-plan';
+
+interface ActiveDialogState {
+  mode: 'create' | 'edit';
+  task: ProjectTask;
+  predecessorIds: string[];
+}
+
+@Component({
+  selector: 'ngx-jantt',
+  standalone: true,
+  imports: [NgxJanttDialogComponent],
+  encapsulation: ViewEncapsulation.None,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: '../styles/ngx-jantt.css',
+  template: `
+    <div class="ngx-jantt-shell" data-testid="ngx-jantt-root">
+      <div class="ngx-jantt-header" data-testid="ngx-jantt-header">
+        <div class="ngx-jantt-header-info">
+          <h2 class="ngx-jantt-title" data-testid="ngx-jantt-title">
+            {{ plan().meta.title || plan().id }}
+          </h2>
+          @if (plan().meta.end) {
+            <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-meta-end">
+              Projektende: {{ plan().meta.end }}
+            </span>
+          }
+          <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-task-count">
+            {{ plan().tasks.length }} Aufgaben
+          </span>
+          @if (effectiveReadOnly()) {
+            <span
+              class="ngx-jantt-status-badge ngx-jantt-status-readonly"
+              data-testid="ngx-jantt-readonly-badge"
+            >
+              Nur Lesen
+            </span>
+          }
+          @if (saving()) {
+            <span
+              class="ngx-jantt-status-badge ngx-jantt-status-saving"
+              data-testid="ngx-jantt-saving-badge"
+            >
+              Speichert…
+            </span>
+          }
+        </div>
+
+        <div class="ngx-jantt-header-actions">
+          @if (useBuiltInDialog()) {
+            <button
+              type="button"
+              class="ngx-jantt-btn ngx-jantt-btn-primary"
+              data-testid="ngx-jantt-add-task"
+              [disabled]="effectiveReadOnly()"
+              (click)="openCreateDialog()"
+            >
+              + Neue Aufgabe
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (!supportStatus().supported) {
+        <div
+          class="ngx-jantt-banner ngx-jantt-banner-warning"
+          role="status"
+          data-testid="ngx-jantt-unsupported-banner"
+        >
+          <div>
+            <strong>Automatischer Lesemodus:</strong>
+            {{ supportStatus().readOnlyReasons.join(' ') }}
+          </div>
+        </div>
+      }
+
+      @if (errorBanner()) {
+        <div
+          class="ngx-jantt-banner ngx-jantt-banner-error"
+          role="alert"
+          data-testid="ngx-jantt-error-banner"
+        >
+          <span>{{ errorBanner() }}</span>
+          <button
+            type="button"
+            class="ngx-jantt-banner-dismiss"
+            aria-label="Fehlermeldung schließen"
+            (click)="errorBanner.set(null)"
+          >
+            ✕
+          </button>
+        </div>
+      }
+
+      <div
+        class="ngx-jantt-canvas-wrap"
+        [class.is-saving]="saving()"
+        [class.ngx-jantt-locks-fixed]="!canEditLocks()"
+        [attr.aria-busy]="saving()"
+      >
+        <div #chartHost class="ngx-jantt-canvas" data-testid="ngx-jantt-canvas"></div>
+      </div>
+
+      @if (activeDialog(); as dlg) {
+        <ngx-jantt-dialog
+          [mode]="dlg.mode"
+          [task]="dlg.task"
+          [availablePredecessors]="availablePredecessors(dlg.task.id)"
+          [initialPredecessorIds]="dlg.predecessorIds"
+          [readOnly]="effectiveReadOnly()"
+          [canEditLocks]="canEditLocks()"
+          [errorMessage]="dialogError()"
+          (saved)="handleDialogSave($event)"
+          (cancelled)="closeDialog()"
+        />
+      }
+    </div>
+  `
+})
+export class NgxJanttComponent implements OnDestroy {
+  readonly plan = input.required<ProjectPlan>();
+  readonly readOnly = input<boolean>(false);
+  readonly saving = input<boolean>(false);
+  readonly useBuiltInDialog = input<boolean>(true);
+  readonly canEditLocks = input<boolean>(false);
+  readonly theme = input<string>('swiss-light');
+  readonly rule = input<PlanRule | undefined>(undefined);
+  readonly autoCascade = input<boolean>(true);
+
+  readonly planChange = output<ProjectPlan>();
+  readonly taskSelected = output<ProjectTask>();
+  readonly failed = output<JanttFailureEvent>();
+
+  protected readonly supportStatus = computed(() => inspectPlanSupport(this.plan()));
+  protected readonly effectiveReadOnly = computed(
+    () => this.readOnly() || this.saving() || !this.supportStatus().supported
+  );
+
+  protected readonly errorBanner = signal<string | null>(null);
+  protected readonly dialogError = signal<string | null>(null);
+  protected readonly activeDialog = signal<ActiveDialogState | null>(null);
+
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly autoCascadeDisabledByDrift = signal(false);
+  private readonly effectiveAutoCascade = computed(
+    () => this.autoCascade() && !this.autoCascadeDisabledByDrift()
+  );
+
+  private readonly chartHostRef = viewChild<ElementRef<HTMLElement>>('chartHost');
+  private bridge: JanttChartBridge | null = null;
+  private isBrowserReady = false;
+  private lastPlanId: string | null = null;
+  private lastPlanRef: ProjectPlan | null = null;
+  private focusReturnTarget: HTMLElement | null = null;
+  private focusReturnTaskId: string | null = null;
+
+  constructor() {
+    afterNextRender(() => {
+      this.isBrowserReady = true;
+      this.applyHostThemeVars(this.theme());
+      this.mountChart();
+    });
+
+    effect(() => {
+      const currentPlan = this.plan();
+      const ro = this.effectiveReadOnly();
+      const cascade = this.effectiveAutoCascade();
+      const editLocks = this.canEditLocks();
+      const activeTheme = this.theme();
+
+      this.applyHostThemeVars(activeTheme);
+
+      if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
+        this.activeDialog.set(null);
+        this.dialogError.set(null);
+        this.errorBanner.set(null);
+        this.autoCascadeDisabledByDrift.set(false);
+        this.focusReturnTarget = null;
+        this.focusReturnTaskId = null;
+      } else if (this.lastPlanRef !== null && this.lastPlanRef !== currentPlan) {
+        this.reconcileOpenDialogWithPlan(currentPlan);
+      }
+
+      this.lastPlanId = currentPlan.id;
+      this.lastPlanRef = currentPlan;
+
+      if (this.isBrowserReady && this.bridge) {
+        this.bridge.update(toJantt(currentPlan), {
+          readOnly: ro,
+          autoCascade: cascade,
+          canEditLocks: editLocks,
+          theme: activeTheme
+        });
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.bridge?.destroy();
+    this.bridge = null;
+  }
+
+  /** Programmatically selects a task and opens the built-in detail dialog when enabled. */
+  openTask(taskId: string): void {
+    this.handleTaskSelected(taskId);
+  }
+
+  protected availablePredecessors(excludeTaskId: string): ProjectTask[] {
+    return this.plan().tasks.filter((t) => t.id !== excludeTaskId);
+  }
+
+  protected openCreateDialog(): void {
+    if (this.effectiveReadOnly() || !this.useBuiltInDialog()) {
+      return;
+    }
+    this.captureFocusOrigin(null);
+    const current = this.plan();
+    const defaultStart =
+      current.tasks[0]?.start || current.meta.start || '2027-01-10';
+    const defaultEnd = defaultStart;
+    const newTask: ProjectTask = {
+      id: createNextTaskId(current.tasks),
+      title: '',
+      start: defaultStart,
+      end: defaultEnd,
+      category: Object.keys(current.categories ?? {})[0] || undefined,
+      color: '#2563EB'
+    };
+    this.dialogError.set(null);
+    this.activeDialog.set({
+      mode: 'create',
+      task: newTask,
+      predecessorIds: []
+    });
+  }
+
+  protected closeDialog(): void {
+    this.activeDialog.set(null);
+    this.dialogError.set(null);
+    this.restoreFocusOrigin();
+  }
+
+  protected handleDialogSave(event: TaskDialogSaveEvent): void {
+    if (this.effectiveReadOnly()) {
+      this.emitFailure({
+        code: 'UNSUPPORTED_FEATURE',
+        message: 'Änderungen sind im Lesemodus oder während des Speicherns gesperrt.'
+      });
+      return;
+    }
+
+    const confirmed = this.plan();
+    const outcome = processDialogSave(event, confirmed, this.rule(), {
+      allowLockChanges: this.canEditLocks()
+    });
+    if (!outcome.ok) {
+      const failure = outcome.failure ?? {
+        code: 'DEPENDENCY_VIOLATED',
+        message: 'Änderung abgelehnt.'
+      };
+      this.dialogError.set(failure.message);
+      this.emitFailure(failure);
+      this.resyncConfirmedChart();
+      return;
+    }
+
+    this.errorBanner.set(null);
+    this.dialogError.set(null);
+    this.activeDialog.set(null);
+
+    if (outcome.changed && outcome.plan) {
+      this.planChange.emit(outcome.plan);
+    }
+    this.restoreFocusOrigin();
+  }
+
+  private applyHostThemeVars(themeId: string): void {
+    const el = this.hostRef.nativeElement;
+    if (!el?.style) return;
+    const themeDef = getTheme(themeId || 'swiss-light');
+    if (!themeDef) return;
+    for (const [key, value] of Object.entries(themeDef.vars)) {
+      el.style.setProperty(key, value);
+    }
+    el.dataset['ngxJanttTheme'] = themeDef.id;
+    el.dataset['ngxJanttMode'] = themeDef.mode;
+  }
+
+  private reconcileOpenDialogWithPlan(nextPlan: ProjectPlan): void {
+    const open = this.activeDialog();
+    if (!open || open.mode !== 'edit') return;
+    const latestTask = nextPlan.tasks.find((t) => t.id === open.task.id);
+    if (!latestTask) {
+      this.activeDialog.set(null);
+      this.dialogError.set(null);
+      return;
+    }
+    const latestPreds = nextPlan.links
+      .filter((l) => l.target === latestTask.id)
+      .map((l) => l.source);
+    this.activeDialog.set({
+      mode: 'edit',
+      task: structuredClone(latestTask),
+      predecessorIds: latestPreds
+    });
+  }
+
+  private captureFocusOrigin(taskId: string | null): void {
+    this.focusReturnTaskId = taskId;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      this.focusReturnTarget = document.activeElement;
+    } else {
+      this.focusReturnTarget = null;
+    }
+  }
+
+  private restoreFocusOrigin(): void {
+    const target = this.focusReturnTarget;
+    const taskId = this.focusReturnTaskId;
+    this.focusReturnTarget = null;
+    this.focusReturnTaskId = null;
+
+    queueMicrotask(() => {
+      if (target && target.isConnected) {
+        target.focus();
+        return;
+      }
+      if (taskId) {
+        const host = this.chartHostRef()?.nativeElement;
+        const bar = host?.querySelector<HTMLElement>(
+          `.jantt-task-bar[data-task-id="${CSS.escape(taskId)}"]`
+        );
+        bar?.focus();
+      }
+    });
+  }
+
+  private mountChart(): void {
+    const hostEl = this.chartHostRef()?.nativeElement;
+    if (!hostEl) return;
+
+    this.bridge?.destroy();
+    this.bridge = new JanttChartBridge(
+      hostEl,
+      {
+        onCommit: (draft) => this.handleChartCommit(draft as JanttData),
+        onTaskSelected: (taskId) => this.handleTaskSelected(taskId),
+        onTaskAddRequested: () => this.openCreateDialog(),
+        onError: (err) => {
+          this.emitFailure({
+            code: 'RENDERER_ERROR',
+            message: err.message
+          });
+        }
+      },
+      {
+        readOnly: this.effectiveReadOnly(),
+        autoCascade: this.effectiveAutoCascade(),
+        canEditLocks: this.canEditLocks(),
+        theme: this.theme()
+      }
+    );
+
+    this.bridge.mount(toJantt(this.plan()));
+  }
+
+  private handleTaskSelected(taskId: string): void {
+    const current = this.plan();
+    const task = current.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    this.taskSelected.emit(structuredClone(task));
+
+    if (!this.useBuiltInDialog()) {
+      return;
+    }
+
+    this.captureFocusOrigin(task.id);
+    const predIds = current.links
+      .filter((l) => l.target === task.id)
+      .map((l) => l.source);
+
+    this.dialogError.set(null);
+    this.activeDialog.set({
+      mode: 'edit',
+      task: structuredClone(task),
+      predecessorIds: predIds
+    });
+  }
+
+  private handleChartCommit(draft: JanttData): void {
+    if (this.effectiveReadOnly()) {
+      this.resyncConfirmedChart();
+      return;
+    }
+
+    const confirmed = this.plan();
+    const outcome = processChartCommit(draft, confirmed, this.rule(), {
+      allowLockChanges: this.canEditLocks()
+    });
+
+    if (outcome.previewDrifted) {
+      this.autoCascadeDisabledByDrift.set(true);
+    }
+
+    if (!outcome.ok) {
+      const failure = outcome.failure ?? {
+        code: 'DEPENDENCY_VIOLATED',
+        message: 'Änderung am Diagramm abgelehnt.'
+      };
+      this.emitFailure(failure);
+      this.resyncConfirmedChart();
+      return;
+    }
+
+    this.errorBanner.set(null);
+    if (outcome.changed && outcome.plan) {
+      // Emit once; the reactive effect performs a single bridge.update when host updates [plan].
+      // If host ignores or rejects the draft, restore the confirmed chart on the next microtask.
+      this.planChange.emit(outcome.plan);
+      queueMicrotask(() => {
+        if (this.plan() === confirmed) {
+          this.resyncConfirmedChart();
+        }
+      });
+    } else {
+      this.resyncConfirmedChart();
+    }
+  }
+
+  private emitFailure(failure: JanttFailureEvent): void {
+    this.errorBanner.set(failure.message);
+    this.failed.emit(failure);
+  }
+
+  private resyncConfirmedChart(): void {
+    if (!this.bridge) return;
+    this.bridge.update(toJantt(this.plan()), {
+      readOnly: this.effectiveReadOnly(),
+      autoCascade: this.effectiveAutoCascade(),
+      canEditLocks: this.canEditLocks(),
+      theme: this.theme()
+    });
+  }
+}

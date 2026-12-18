@@ -1,0 +1,19 @@
+{
+  "name": "ngx-jantt",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Installable Angular standalone Gantt chart library powered by @jantt/core",
+  "license": "MIT",
+  "keywords": ["angular", "gantt", "jantt", "timeline", "standalone"],
+  "peerDependencies": {
+    "@angular/core": "^22.3.0"
+  },
+  "dependencies": {
+    "@jantt/core": "1.1.0"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./rules": "./src/rules-api.ts"
+  }
+}
