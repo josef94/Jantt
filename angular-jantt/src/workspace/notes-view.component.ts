@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, input, output, signal } from '@angular/core';
 import type { ProjectPlan } from 'ngx-jantt';
 
 export interface ProjectNote {
@@ -22,12 +22,17 @@ function renderSafeMarkdown(raw: string): string {
     .replaceAll('>', '&gt;');
   const lines = esc.split(/\r?\n/);
   const htmlLines = lines.map((line) => {
-    let out = line
-      .replace(/`([^`]+)`/g, '<code class="ws-md-code">$1</code>')
+    const codeSpans: string[] = [];
+    const protectedLine = line.replace(/`([^`]+)`/g, (_m, code: string) => {
+      const idx = codeSpans.push(`<code class="ws-md-code">${code}</code>`) - 1;
+      return `\u0000CODE${idx}\u0000`;
+    });
+    let out = protectedLine
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      .replace(/(^|\s)(\/[A-Za-z0-9_-]+)/g, '$1<span class="ws-note-mention is-task">$2</span>')
-      .replace(/(^|\s)(@[A-Za-zÀ-ÖØ-öø-ÿ0-9._-]+)/g, '$1<span class="ws-note-mention is-person">$2</span>');
+      .replace(/(^|[\s(])(\/[A-Za-z0-9_-]+)/g, '$1<span class="ws-note-mention is-task">$2</span>')
+      .replace(/(^|[\s(])(@[A-Za-zÀ-ÖØ-öø-ÿ0-9._-]+)/g, '$1<span class="ws-note-mention is-person">$2</span>')
+      .replace(/\u0000CODE(\d+)\u0000/g, (_m, idxStr: string) => codeSpans[Number(idxStr)] ?? '');
     if (out.startsWith('### ')) return `<h4>${out.slice(4)}</h4>`;
     if (out.startsWith('## ')) return `<h3>${out.slice(3)}</h3>`;
     if (out.startsWith('# ')) return `<h2>${out.slice(2)}</h2>`;
@@ -190,7 +195,7 @@ function renderSafeMarkdown(raw: string): string {
                 class="ws-btn ws-btn-sm"
                 [class.is-active]="previewMode()"
                 data-testid="notes-preview-toggle"
-                (click)="previewMode.set(!previewMode())"
+                (click)="togglePreview()"
               >
                 {{ previewMode() ? '✎ Bearbeiten' : '👁 Vorschau' }}
               </button>
@@ -256,10 +261,11 @@ function renderSafeMarkdown(raw: string): string {
                   rows="12"
                   class="ws-textarea ws-note-body-area"
                   [readOnly]="readOnly()"
-                  [value]="active.content"
+                  [value]="bodyDraft()"
                   placeholder="Markdown-Notiz schreiben… (@Name für Personen, /ID für Aufgaben)"
                   data-testid="notes-body-textarea"
                   (input)="onBodyInput(active, $any($event.target).value)"
+                  (blur)="flushBodyDraft()"
                 ></textarea>
 
                 @if (mentionSuggestions().length > 0 && !readOnly()) {
@@ -317,7 +323,7 @@ function renderSafeMarkdown(raw: string): string {
     </section>
   `
 })
-export class NotesViewComponent {
+export class NotesViewComponent implements OnDestroy {
   readonly plan = input.required<ProjectPlan>();
   readonly readOnly = input<boolean>(false);
   readonly planChange = output<ProjectPlan>();
@@ -331,19 +337,39 @@ export class NotesViewComponent {
   readonly selectedId = signal<string | null>(null);
   readonly previewMode = signal(false);
   readonly tagDraft = signal('');
+  readonly bodyDraft = signal('');
   readonly mentionTrigger = signal<{ kind: 'person' | 'task'; query: string } | null>(null);
 
   private lastPlanId = '';
+  private lastSyncedNoteId: string | null = null;
+  private bodySaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingBodyNoteId: string | null = null;
 
   constructor() {
     effect(() => {
       const p = this.plan();
       if (this.lastPlanId !== p.id) {
+        this.cancelBodyTimer();
         this.lastPlanId = p.id;
         this.previewMode.set(false);
         this.selectedId.set(this.notes()[0]?.id ?? null);
+        this.lastSyncedNoteId = null;
+      }
+      const active = this.selectedNote();
+      if (active) {
+        if (this.lastSyncedNoteId !== active.id || this.pendingBodyNoteId !== active.id) {
+          this.lastSyncedNoteId = active.id;
+          this.bodyDraft.set(active.content ?? '');
+        }
+      } else {
+        this.lastSyncedNoteId = null;
+        this.bodyDraft.set('');
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.flushBodyDraft();
   }
 
   readonly notes = computed<ProjectNote[]>(() => {
@@ -388,7 +414,7 @@ export class NotesViewComponent {
   });
 
   readonly renderedMarkdown = computed(() =>
-    renderSafeMarkdown(this.selectedNote()?.content ?? '')
+    renderSafeMarkdown(this.bodyDraft())
   );
 
   readonly mentionSuggestions = computed(() => {
@@ -412,12 +438,19 @@ export class NotesViewComponent {
   });
 
   selectNote(id: string): void {
+    this.flushBodyDraft();
     this.selectedId.set(id);
     this.mentionTrigger.set(null);
   }
 
+  togglePreview(): void {
+    this.flushBodyDraft();
+    this.previewMode.set(!this.previewMode());
+  }
+
   createNote(): void {
     if (this.readOnly()) return;
+    this.flushBodyDraft();
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const newNote: ProjectNote = {
       id: `note-${Date.now()}`,
@@ -435,12 +468,15 @@ export class NotesViewComponent {
     list.unshift(newNote);
     draft['notes'] = list;
     this.selectedId.set(newNote.id);
+    this.bodyDraft.set('');
+    this.lastSyncedNoteId = newNote.id;
     this.previewMode.set(false);
     this.planChange.emit(draft);
   }
 
   deleteNote(id: string): void {
     if (this.readOnly()) return;
+    if (this.pendingBodyNoteId === id) this.cancelBodyTimer();
     const draft = structuredClone(this.plan());
     const list = Array.isArray(draft['notes']) ? (draft['notes'] as ProjectNote[]) : [];
     draft['notes'] = list.filter((n) => n.id !== id);
@@ -458,7 +494,10 @@ export class NotesViewComponent {
 
   insertTimestamp(note: ProjectNote): void {
     const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
-    const next = note.content ? `${note.content}\n\n[${stamp}] ` : `[${stamp}] `;
+    const current = this.bodyDraft();
+    const next = current ? `${current}\n\n[${stamp}] ` : `[${stamp}] `;
+    this.bodyDraft.set(next);
+    this.cancelBodyTimer();
     this.updateActiveNote(note, { content: next });
   }
 
@@ -474,8 +513,8 @@ export class NotesViewComponent {
   }
 
   onBodyInput(note: ProjectNote, value: string): void {
-    const matchTask = /(?:^|\s)\/([A-Za-z0-9_-]*)$/.exec(value);
-    const matchPerson = /(?:^|\s)@([A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/.exec(value);
+    const matchTask = /(?:^|[\s(])\/([A-Za-z0-9_-]*)$/.exec(value);
+    const matchPerson = /(?:^|[\s(])@([A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/.exec(value);
     if (matchTask) {
       this.mentionTrigger.set({ kind: 'task', query: matchTask[1] });
     } else if (matchPerson) {
@@ -483,14 +522,41 @@ export class NotesViewComponent {
     } else {
       this.mentionTrigger.set(null);
     }
-    this.updateActiveNote(note, { content: value });
+    this.bodyDraft.set(value);
+    if (this.readOnly()) return;
+    this.pendingBodyNoteId = note.id;
+    if (this.bodySaveTimer !== null) clearTimeout(this.bodySaveTimer);
+    this.bodySaveTimer = setTimeout(() => {
+      this.flushBodyDraft();
+    }, 350);
+  }
+
+  flushBodyDraft(): void {
+    const noteId = this.pendingBodyNoteId;
+    this.cancelBodyTimer();
+    if (!noteId || this.readOnly()) return;
+    const note = this.notes().find((n) => n.id === noteId);
+    const draftContent = this.bodyDraft();
+    if (note && note.content !== draftContent) {
+      this.updateActiveNote(note, { content: draftContent });
+    }
+  }
+
+  private cancelBodyTimer(): void {
+    if (this.bodySaveTimer !== null) {
+      clearTimeout(this.bodySaveTimer);
+      this.bodySaveTimer = null;
+    }
+    this.pendingBodyNoteId = null;
   }
 
   applyMention(note: ProjectNote, insertion: string): void {
-    const next = note.content.replace(/(?:^|\s)([@/][A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/, (full, token) =>
+    const next = this.bodyDraft().replace(/(?:^|[\s(])([@/][A-Za-zÀ-ÖØ-öø-ÿ0-9._-]*)$/, (full, token) =>
       full.replace(token, `${insertion} `)
     );
     this.mentionTrigger.set(null);
+    this.bodyDraft.set(next);
+    this.cancelBodyTimer();
     this.updateActiveNote(note, { content: next });
   }
 

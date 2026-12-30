@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  OnDestroy,
   afterNextRender,
   computed,
   effect,
@@ -379,7 +380,7 @@ const FOCUSABLE_SELECTOR =
     </div>
   `
 })
-export class NgxJanttDialogComponent {
+export class NgxJanttDialogComponent implements OnDestroy {
   readonly mode = input.required<'create' | 'edit'>();
   readonly task = input.required<ProjectTask>();
   readonly availablePredecessors = input<ProjectTask[]>([]);
@@ -418,6 +419,12 @@ export class NgxJanttDialogComponent {
   private readonly loadedBaseTaskSignal = signal<ProjectTask | null>(null);
   private loadedTaskId: string | null = null;
   private loadedSignature: string | null = null;
+  private resizeAbort: AbortController | null = null;
+  private titleTouched = false;
+  private startTouched = false;
+  private endTouched = false;
+  private colorTouched = false;
+  private predecessorsTouched = false;
   private statusTouched = false;
   private assigneeTouched = false;
   private priorityTouched = false;
@@ -463,6 +470,7 @@ export class NgxJanttDialogComponent {
         if (!untracked(() => this.dirty())) {
           this.loadFromInputs(current, preds, catColor);
         } else {
+          this.syncUntouchedFromExternal(current, preds, catColor);
           this.externalUpdateAvailable.set(true);
         }
         return;
@@ -519,6 +527,11 @@ export class NgxJanttDialogComponent {
     this.localError.set(null);
 
     this.progressTouched.set(false);
+    this.titleTouched = false;
+    this.startTouched = false;
+    this.endTouched = false;
+    this.colorTouched = false;
+    this.predecessorsTouched = false;
     this.statusTouched = false;
     this.assigneeTouched = false;
     this.priorityTouched = false;
@@ -533,6 +546,58 @@ export class NgxJanttDialogComponent {
     }
   }
 
+  private syncUntouchedFromExternal(
+    current: ProjectTask,
+    preds: readonly string[],
+    catColor: string | undefined
+  ): void {
+    this.loadedBaseTaskSignal.set(structuredClone(current));
+    this.loadedSignature = JSON.stringify({ task: current, preds });
+
+    if (!this.titleTouched) {
+      this.title.set(current.title ?? '');
+    }
+    if (!this.startTouched) {
+      this.start.set(current.start ?? '');
+    }
+    if (!this.endTouched) {
+      this.end.set(current.end ?? '');
+    }
+    if (!this.statusTouched) {
+      this.status.set(current.status ?? 'not-started');
+    }
+    if (!untracked(() => this.progressTouched())) {
+      this.progressPercent.set(
+        typeof current.progress === 'number' ? Math.round(current.progress * 100) : 0
+      );
+    }
+    if (!this.assigneeTouched) {
+      this.assignee.set(typeof current['assignee'] === 'string' ? String(current['assignee']) : '');
+    }
+    if (!this.priorityTouched) {
+      this.priority.set(typeof current['priority'] === 'string' ? String(current['priority']) : '');
+    }
+    if (!this.wbsTouched) {
+      this.wbs.set(typeof current['wbs'] === 'string' ? String(current['wbs']) : '');
+    }
+    if (!this.estimatedCostTouched) {
+      this.estimatedCost.set(
+        typeof current['estimatedCost'] === 'number' ? String(current['estimatedCost']) : ''
+      );
+    }
+    if (!this.colorTouched) {
+      const customColor = typeof current.color === 'string' && current.color.trim().length > 0;
+      this.hasCustomColor.set(customColor);
+      this.color.set(customColor ? current.color! : (catColor || '#2563EB'));
+    }
+    if (!this.lockedTouched) {
+      this.locked.set(Boolean(current.locked));
+    }
+    if (!this.predecessorsTouched) {
+      this.selectedPredecessors.set([...preds]);
+    }
+  }
+
   private markDirty(): void {
     if (!this.dirty()) {
       this.dirty.set(true);
@@ -540,8 +605,16 @@ export class NgxJanttDialogComponent {
     }
   }
 
+  ngOnDestroy(): void {
+    this.resizeAbort?.abort();
+    this.resizeAbort = null;
+  }
+
   startDrawerResize(event: PointerEvent): void {
     event.preventDefault();
+    this.resizeAbort?.abort();
+    const controller = new AbortController();
+    this.resizeAbort = controller;
     const startX = event.clientX;
     const startWidth = this.drawerWidth();
     const onMove = (moveEv: PointerEvent) => {
@@ -550,15 +623,19 @@ export class NgxJanttDialogComponent {
       this.drawerWidth.set(next);
     };
     const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      controller.abort();
+      if (this.resizeAbort === controller) {
+        this.resizeAbort = null;
+      }
     };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointermove', onMove, { signal: controller.signal });
+    window.addEventListener('pointerup', onUp, { signal: controller.signal });
+    window.addEventListener('pointercancel', onUp, { signal: controller.signal });
   }
 
   onTitleInput(value: string): void {
     this.title.set(value);
+    this.titleTouched = true;
     this.markDirty();
     if (this.localError() && value.trim().length > 0) {
       this.localError.set(null);
@@ -567,11 +644,13 @@ export class NgxJanttDialogComponent {
 
   onStartInput(value: string): void {
     this.start.set(value);
+    this.startTouched = true;
     this.markDirty();
   }
 
   onEndInput(value: string): void {
     this.end.set(value);
+    this.endTouched = true;
     this.markDirty();
   }
 
@@ -614,12 +693,14 @@ export class NgxJanttDialogComponent {
   onColorChange(value: string): void {
     this.color.set(value);
     this.hasCustomColor.set(true);
+    this.colorTouched = true;
     this.markDirty();
   }
 
   resetColor(): void {
     this.hasCustomColor.set(false);
     this.color.set(this.categoryColor() || '#2563EB');
+    this.colorTouched = true;
     this.markDirty();
   }
 
@@ -642,6 +723,7 @@ export class NgxJanttDialogComponent {
       current.delete(taskId);
     }
     this.selectedPredecessors.set(Array.from(current));
+    this.predecessorsTouched = true;
     this.markDirty();
   }
 
@@ -688,26 +770,37 @@ export class NgxJanttDialogComponent {
     event.preventDefault();
     if (this.readOnly() || this.externalDeleted()) return;
 
-    const trimmedTitle = this.title().trim();
-    if (!trimmedTitle) {
+    const isCreate = this.mode() === 'create';
+    const base = this.task();
+    const effectiveTitle =
+      isCreate || this.titleTouched ? this.title().trim() : (base.title ?? '').trim();
+    if (!effectiveTitle) {
       this.localError.set(this.labels().titleRequiredError);
       this.titleInputRef()?.nativeElement?.focus();
       return;
     }
 
     this.localError.set(null);
-    const base = this.loadedBaseTaskSignal() ?? this.task();
-    const updated: ProjectTask = {
-      ...structuredClone(base),
-      title: trimmedTitle,
-      start: this.start(),
-      end: this.end()
-    };
+    const updated: ProjectTask = structuredClone(base);
 
-    if (this.hasCustomColor()) {
-      updated.color = this.color();
-    } else {
-      delete updated.color;
+    if (isCreate || this.titleTouched) {
+      updated.title = effectiveTitle;
+    }
+
+    if (isCreate || this.startTouched) {
+      updated.start = this.start();
+    }
+
+    if (isCreate || this.endTouched) {
+      updated.end = this.end();
+    }
+
+    if (isCreate || this.colorTouched) {
+      if (this.hasCustomColor()) {
+        updated.color = this.color();
+      } else {
+        delete updated.color;
+      }
     }
 
     if (this.canEditLocks() && this.lockedTouched) {
@@ -750,7 +843,10 @@ export class NgxJanttDialogComponent {
     this.saved.emit({
       mode: this.mode(),
       task: updated,
-      predecessorIds: [...this.selectedPredecessors()]
+      predecessorIds:
+        isCreate || this.predecessorsTouched
+          ? [...this.selectedPredecessors()]
+          : [...this.initialPredecessorIds()]
     });
   }
 }

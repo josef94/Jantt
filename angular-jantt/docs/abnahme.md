@@ -6,7 +6,7 @@
 - **Betriebssystem:** Windows (x64)
 - **Node.js / npm:** `v26.15.0` / `11.21.3`
 - **Angular / CLI:** `@angular/core` `22.3.3`, `@angular/build` `22.3.2`, `@angular/cli` `22.3.2`
-- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `91.999 Bytes`, entpackt `430.022 Bytes`, SHA-256: `70b9ad6e20e032eb9160f77d66173970bc310f53c308ed87d1dba8ae10cb5c25`), `@jantt/core` `1.1.0`
+- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `93.825 Bytes`, entpackt `440.921 Bytes`, SHA-256: `4b73625776ed040e6bb7450105985423bfaeb6480c4decc09ff5c8d74ef29582`), `@jantt/core` `1.1.0`
 - **Browser:** Playwright Chromium `v1259` (`Chrome for Testing 160.0.8195.19`)
 - **Installation des Testbrowsers:**
   ```sh
@@ -20,7 +20,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 - **`npm ls @angular/core @jantt/core ngx-jantt`:**
   - `@angular/core@22.3.3` (deduped)
   - `ngx-jantt@0.1.0` → `@jantt/core@1.1.0`
-- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Consumer-Initial-Total: `398.58 kB`; Demo-Workspace: `590.38 kB` / `138.03 kB` transfer, 0 Warnungen) inkl. reinem Node-Import-Nachweis für `ngx-jantt/rules` ohne `@angular/compiler`.
+- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Consumer-Initial-Total: `401.01 kB`; Demo-Workspace: `594.57 kB` / `138.57 kB` transfer, 0 Warnungen) inkl. isoliertem Node-Import-Nachweis für `ngx-jantt/rules` in einem separaten Verzeichnis ohne `@angular/*`.
 
 ## 3. Behobene Befunde aus A6 und Code-Review (alle mit Regressionstests nachgeprüft)
 
@@ -44,7 +44,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 | 4 | Ungültige Dialog-Eingaben: Zyklus (`CYCLE_DETECTED`), Fristüberschreitung (`PROJECT_END_EXCEEDED`), gesperrter Nachfolger (`LOCKED_TASK_CONFLICT`), Host-Regel (`CUSTOM_RULE_REJECTED`) — kein `planChange` | Bestanden |
 | 5 | 6×30er-Terminketten (`N30..N1` und `30..1`, normal/umgekehrt/gemischt → alle `2027-01-29`) sowie Projektgrenzen (`2027-02-19` ok, `2026-12-03` abgelehnt) | Bestanden |
 | 6 | 10 Ansichtswechsel → Klick & Tastatur `Enter` öffnen je genau 1 Dialog; Host-Dialog lässt internen Dialog geschlossen; `readOnly` (Details lesbar, kein Speichern) und `saving` sperren Schreibzugriffe | Bestanden |
-| 7 | **Lastmessung:** 500 Aufgaben und 750 gültige Verknüpfungen bis zum ersten bedienbaren Diagramm | **Bestanden (`587 ms`)** |
+| 7 | **Lastmessung:** 500 Aufgaben und 750 gültige Verknüpfungen bis zum ersten bedienbaren Diagramm | **Bestanden (`488 ms`)** |
 | 8 | **Link per Maus ziehen** (`.jantt-link-port-right` → Zielbalken) und **per Klick auf SVG-Linie entfernen** unter Erhalt von `L1`/`L2` | Bestanden |
 | 9 | **Ablehnung direkt beim Ziehen im Diagramm:** Fristüberschreitung (`PROJECT_END_EXCEEDED`) und Schieben in gesperrten Nachfolger (`LOCKED_TASK_CONFLICT`) — kein `planChange`, Rücksprung auf bestätigten Stand | Bestanden |
 | 10 | **Sperrschutz & Dialog-Zugänglichkeit:** Balken-Schloss verborgen und Dialog-Checkbox gesperrt bei `canEditLocks=false`, Fehlermeldung bei leerem Titel, Fokus-Rückkehr zum Balken nach `Escape` | Bestanden |

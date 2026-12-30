@@ -27,11 +27,8 @@ export interface PlanStateSnapshot {
 }
 
 function planContentSignature(plan: ProjectPlan): string {
-  return JSON.stringify({
-    meta: plan.meta,
-    tasks: plan.tasks,
-    links: plan.links
-  });
+  const { revision: _rev, ...rest } = plan;
+  return JSON.stringify(rest);
 }
 
 /**
@@ -257,7 +254,7 @@ export class PlanStateController {
 
   async overwriteWithLocalDraft(): Promise<boolean> {
     const conflict = this.snapshot.conflict;
-    if (!conflict) return false;
+    if (!conflict || this.snapshot.saving) return false;
     const draftOnServerRevision: ProjectPlan = {
       ...structuredClone(conflict.localDraft),
       revision: conflict.serverPlan.revision
@@ -290,7 +287,7 @@ export class PlanStateController {
         error: error.message,
         uncertainSave: {
           message: error.message,
-          localDraft: structuredClone(draft)
+          localDraft: structuredClone(error.localDraft ?? draft)
         }
       });
       return;

@@ -45,8 +45,15 @@ function startStaticServer(staticDir, port) {
         candidate = path.join(resolvedRoot, 'index.html');
       }
       const ext = path.extname(candidate).toLowerCase();
+      const stream = fs.createReadStream(candidate);
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.writeHead(404);
+        }
+        res.end('Not Found');
+      });
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-      fs.createReadStream(candidate).pipe(res);
+      stream.pipe(res);
     });
     server.on('error', reject);
     server.listen(port, '127.0.0.1', () => resolve(server));
@@ -60,6 +67,15 @@ if (!fs.existsSync(metaPath)) {
 }
 const consumerDir = JSON.parse(fs.readFileSync(metaPath, 'utf8')).distBrowserDir;
 const demoDir = path.join(rootDir, 'dist', 'angular-jantt', 'browser');
+
+if (!consumerDir || !fs.existsSync(path.join(consumerDir, 'index.html'))) {
+  console.error(`Consumer-Build fehlt (${consumerDir}). Bitte zuerst "npm run test:consumer" ausführen.`);
+  process.exit(1);
+}
+if (!fs.existsSync(path.join(demoDir, 'index.html'))) {
+  console.error(`Demo-Build fehlt (${demoDir}). Bitte zuerst "npm run build:demo" ausführen.`);
+  process.exit(1);
+}
 
 const consumerServer = await startStaticServer(consumerDir, 4301);
 const demoServer = await startStaticServer(demoDir, 4302);

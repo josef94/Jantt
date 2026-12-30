@@ -212,6 +212,7 @@ export class App implements OnInit, OnDestroy {
   ]);
 
   private unsubscribe: (() => void) | null = null;
+  private splitterAbort: AbortController | null = null;
   private initializedUrl = false;
 
   constructor() {
@@ -237,6 +238,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.splitterAbort?.abort();
+    this.splitterAbort = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
   }
@@ -302,6 +305,9 @@ export class App implements OnInit, OnDestroy {
 
   startSplitterDrag(ev: PointerEvent): void {
     ev.preventDefault();
+    this.splitterAbort?.abort();
+    const controller = new AbortController();
+    this.splitterAbort = controller;
     this.isResizingSplitter.set(true);
     const startX = ev.clientX;
     const startW = this.jsonPaneWidth();
@@ -311,12 +317,15 @@ export class App implements OnInit, OnDestroy {
     };
     const onUp = () => {
       this.isResizingSplitter.set(false);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      controller.abort();
+      if (this.splitterAbort === controller) {
+        this.splitterAbort = null;
+      }
       window.dispatchEvent(new Event('resize'));
     };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointermove', onMove, { signal: controller.signal });
+    window.addEventListener('pointerup', onUp, { signal: controller.signal });
+    window.addEventListener('pointercancel', onUp, { signal: controller.signal });
   }
 
   setView(view: WorkspaceView): void {
@@ -409,7 +418,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   async onPlanChange(draft: ProjectPlan, recordUndo = true): Promise<boolean> {
-    if (this.sharedSnapshotPlan() !== null) {
+    if (this.sharedSnapshotPlan() !== null || this.effectiveReadOnly()) {
       return false;
     }
     const prev = this.activePlan();
@@ -469,7 +478,7 @@ export class App implements OnInit, OnDestroy {
     const file = inputEl.files?.[0];
     inputEl.value = '';
     const current = this.activePlan();
-    if (!file || !current) return;
+    if (!file || !current || this.effectiveReadOnly()) return;
 
     try {
       const text = await file.text();
@@ -495,14 +504,22 @@ export class App implements OnInit, OnDestroy {
 
   keepServerVersion(): void {
     this.controller.keepServerVersion();
+    this.undoStack.set([]);
+    this.redoStack.set([]);
   }
 
   async applyLocalDraft(): Promise<void> {
+    if (this.effectiveReadOnly()) return;
     await this.controller.overwriteWithLocalDraft();
+    this.redoStack.set([]);
+    this.faultMode.set(this.store.getFaultMode());
   }
 
   async recoverAfterTimeout(): Promise<void> {
+    if (this.effectiveReadOnly()) return;
     await this.controller.verifyAndRecoverAfterTimeout();
+    this.redoStack.set([]);
+    this.faultMode.set(this.store.getFaultMode());
   }
 
   async resetDemoData(): Promise<void> {

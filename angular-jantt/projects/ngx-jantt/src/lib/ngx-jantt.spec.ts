@@ -477,4 +477,93 @@ describe('NgxJanttComponent (A3)', () => {
     host.onPlanChange = origOnPlanChange;
     updateSpy.mockRestore();
   });
+
+  it('führt beim Speichern eines offenen Dialogs Feld-Merge durch: eigene Änderung + fremde Änderungen bleiben beide erhalten', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    const initial = structuredClone(DEMO_MONTAGE_PLAN);
+    initial.tasks[0] = {
+      ...initial.tasks[0],
+      assignee: 'Team Alt',
+      end: '2027-01-13',
+      notes: 'Alt'
+    };
+    fixture.componentInstance.plan.set(initial);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+
+    cmp.openTask('A');
+    fixture.detectChanges();
+
+    // User edits ONLY title
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Montage Nord';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    // External update changes assignee, end, and notes of the same task A
+    const external = structuredClone(initial);
+    external.revision = 2;
+    external.tasks[0].assignee = 'Team Extern';
+    external.tasks[0].end = '2027-01-15';
+    external.tasks[0].notes = 'Extern aktualisiert';
+    fixture.componentInstance.plan.set(external);
+    fixture.detectChanges();
+
+    // Banner is shown, user's title stays, untouched fields sync live
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-external-update"]')).toBeTruthy();
+    expect(titleInput.value).toBe('Montage Nord');
+    expect(el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-assignee"]')?.value).toBe(
+      'Team Extern'
+    );
+    expect(el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-end"]')?.value).toBe(
+      '2027-01-15'
+    );
+
+    // Save merges user's title with external assignee, end, and notes
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+
+    const merged = fixture.componentInstance.plan().tasks.find((t) => t.id === 'A')!;
+    expect(merged.title).toBe('Montage Nord');
+    expect(merged.assignee).toBe('Team Extern');
+    expect(merged.end).toBe('2027-01-15');
+    expect(merged.notes).toBe('Extern aktualisiert');
+  });
+
+  it('vergibt beim Speichern einer neuen Aufgabe automatisch eine kollisionsfreie ID nach externem Update', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    // Open create dialog (allocates T-4 initially)
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-add-task"]')!.click();
+    fixture.detectChanges();
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Meine neue Aufgabe';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    // External update simultaneously inserts a task with ID T-4
+    const external = structuredClone(DEMO_MONTAGE_PLAN);
+    external.revision = 2;
+    external.tasks.push({
+      id: 'T-4',
+      title: 'Extern angelegte Aufgabe',
+      start: '2027-01-20',
+      end: '2027-01-21'
+    });
+    fixture.componentInstance.plan.set(external);
+    fixture.detectChanges();
+
+    // Save still succeeds with a newly allocated ID (T-5) and preserves both tasks
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+
+    const tasks = fixture.componentInstance.plan().tasks;
+    expect(tasks.length).toBe(5);
+    expect(tasks.find((t) => t.id === 'T-4')?.title).toBe('Extern angelegte Aufgabe');
+    expect(tasks.find((t) => t.id === 'T-5')?.title).toBe('Meine neue Aufgabe');
+  });
 });

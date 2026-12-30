@@ -79,6 +79,7 @@ interface BarRect {
           (pointerdown)="onCanvasPointerDown($event)"
           (pointermove)="onCanvasPointerMove($event)"
           (pointerup)="onCanvasPointerUp($event)"
+          (pointercancel)="onCanvasPointerUp($event)"
           (pointerleave)="hoveredBar.set(null)"
           (wheel)="onCanvasWheel($event)"
         ></canvas>
@@ -129,6 +130,7 @@ interface BarRect {
 })
 export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   readonly plan = input.required<ProjectPlan>();
+  readonly theme = input<string>('swiss-light');
   readonly taskSelect = output<string>();
 
   protected readonly Math = Math;
@@ -156,6 +158,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   private originScrollX = 0;
   private originScrollY = 0;
   private isRadarDragging = false;
+  private radarAbort: AbortController | null = null;
   private lastPlanId = '';
 
   protected readonly criticalResult = computed<CriticalPathResult | null>(() => {
@@ -193,6 +196,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   constructor() {
     effect(() => {
       const p = this.plan();
+      this.theme();
       this.evalResult();
       this.dayWidth();
       this.scrollX();
@@ -219,6 +223,8 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.radarAbort?.abort();
+    this.radarAbort = null;
     this.resizeObserver?.disconnect();
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
   }
@@ -282,7 +288,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const hit = this.barRects.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+    const hit =
+      my >= 44
+        ? this.barRects.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h)
+        : undefined;
     this.hoveredBar.set(hit ?? null);
     if (hit) {
       this.tooltipPos.set({
@@ -303,7 +312,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       const rect = canvas.getBoundingClientRect();
       const mx = ev.clientX - rect.left;
       const my = ev.clientY - rect.top;
-      const hit = this.barRects.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+      const hit =
+        my >= 44
+          ? this.barRects.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h)
+          : undefined;
       if (hit) this.taskSelect.emit(hit.task.id);
     }
   }
@@ -323,13 +335,20 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   }
 
   onRadarPointer(ev: PointerEvent): void {
+    this.radarAbort?.abort();
+    const controller = new AbortController();
+    this.radarAbort = controller;
     this.isRadarDragging = true;
     this.panToRadarPoint(ev);
     const onUp = () => {
       this.isRadarDragging = false;
-      window.removeEventListener('pointerup', onUp);
+      controller.abort();
+      if (this.radarAbort === controller) {
+        this.radarAbort = null;
+      }
     };
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', onUp, { signal: controller.signal });
+    window.addEventListener('pointercancel', onUp, { signal: controller.signal });
   }
 
   onRadarPointerMove(ev: PointerEvent): void {

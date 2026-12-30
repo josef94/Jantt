@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
 import { compressPlanToUrlPayload } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
 
@@ -51,11 +51,12 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
     </div>
   `
 })
-export class ShareModalComponent {
+export class ShareModalComponent implements OnDestroy {
   readonly plan = input.required<ProjectPlan>();
   readonly closed = output<void>();
 
   readonly copiedKey = signal<string | null>(null);
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly angularSnippet = `import { NgxJanttComponent } from 'ngx-jantt';\n\n<ngx-jantt [(plan)]="plan" [theme]="'swiss-light'" />`;
 
@@ -74,12 +75,23 @@ export class ShareModalComponent {
     }
   });
 
+  ngOnDestroy(): void {
+    if (this.copyTimer !== null) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = null;
+    }
+  }
+
   async copy(text: string, key: string): Promise<void> {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(text);
         this.copiedKey.set(key);
-        setTimeout(() => this.copiedKey.set(null), 1800);
+        if (this.copyTimer !== null) clearTimeout(this.copyTimer);
+        this.copyTimer = setTimeout(() => {
+          this.copiedKey.set(null);
+          this.copyTimer = null;
+        }, 1800);
       }
     } catch {
       // ignore clipboard error

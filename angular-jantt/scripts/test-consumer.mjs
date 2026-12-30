@@ -31,21 +31,36 @@ delete cleanEnv['npm_package_json'];
 delete cleanEnv['npm_prefix'];
 
 const nodeDir = path.dirname(process.execPath);
-const npmCli = path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-const npxCli = path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npx-cli.js');
+const npmCli = [
+  process.env.npm_execpath,
+  path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+].find((c) => c && fs.existsSync(c));
+const npxCli = [
+  path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+  path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js')
+].find((c) => fs.existsSync(c));
 
 function runNpm(args, cwd) {
   const opts = { cwd, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' };
-  return fs.existsSync(npmCli)
-    ? execFileSync(process.execPath, [npmCli, ...args], opts)
-    : execFileSync('npm', args, opts);
+  if (npmCli) {
+    return execFileSync(process.execPath, [npmCli, ...args], opts);
+  }
+  if (process.platform === 'win32') {
+    return execFileSync('cmd.exe', ['/d', '/s', '/c', 'npm', ...args], opts);
+  }
+  return execFileSync('npm', args, opts);
 }
 
 function runNpx(args, cwd) {
   const opts = { cwd, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' };
-  return fs.existsSync(npxCli)
-    ? execFileSync(process.execPath, [npxCli, ...args], opts)
-    : execFileSync('npx', args, opts);
+  if (npxCli) {
+    return execFileSync(process.execPath, [npxCli, ...args], opts);
+  }
+  if (process.platform === 'win32') {
+    return execFileSync('cmd.exe', ['/d', '/s', '/c', 'npx', ...args], opts);
+  }
+  return execFileSync('npx', args, opts);
 }
 
 // 1. Scaffold fresh Angular standalone app outside the repository
@@ -103,15 +118,27 @@ runNpm(['install', tgzPath], consumerRoot);
 const npmLsOutput = runNpm(['ls', '@angular/core', '@jantt/core', 'ngx-jantt'], consumerRoot);
 console.log('=== npm ls ===\n' + npmLsOutput);
 
-// 2b. Verify Angular-free sub-entrypoint ngx-jantt/rules in plain Node (without @angular/compiler)
+// 2b. Verify Angular-free sub-entrypoint ngx-jantt/rules in a SEPARATE temp dir with ZERO @angular/* installed
+const rulesRoot = path.join(os.tmpdir(), 'ngx-jantt-rules-only-verify');
+fs.rmSync(rulesRoot, { recursive: true, force: true });
+fs.mkdirSync(rulesRoot, { recursive: true });
+fs.writeFileSync(
+  path.join(rulesRoot, 'package.json'),
+  JSON.stringify({ name: 'rules-only-probe', private: true, type: 'module' }, null, 2),
+  'utf8'
+);
+runNpm(['install', '--omit=peer', tgzPath], rulesRoot);
+if (fs.existsSync(path.join(rulesRoot, 'node_modules', '@angular'))) {
+  throw new Error('Unerwartetes @angular/* in isolierter ngx-jantt/rules-Installation gefunden.');
+}
 const rulesProbe = execFileSync(
   process.execPath,
   [
     '--input-type=module',
     '-e',
-    "import { checkProject, toJantt, fromJantt } from 'ngx-jantt/rules'; const p = { id: 'node-rules', revision: 1, meta: { end: '2027-01-29' }, tasks: [{ id: 'A', title: 'A', start: '2027-01-10', end: '2027-01-12' }], links: [] }; const r = checkProject(p); if (!r.ok) process.exit(1); const rt = fromJantt(toJantt(p), p); if (JSON.stringify(rt) !== JSON.stringify(p)) process.exit(2); console.log('ngx-jantt/rules plain Node OK');"
+    "import { checkProject, toJantt, fromJantt } from 'ngx-jantt/rules'; const p = { id: 'node-rules', revision: 1, meta: { end: '2027-01-29' }, tasks: [{ id: 'A', title: 'A', start: '2027-01-10', end: '2027-01-12' }], links: [] }; const r = checkProject(p); if (!r.ok) process.exit(1); const rt = fromJantt(toJantt(p), p); if (JSON.stringify(rt) !== JSON.stringify(p)) process.exit(2); console.log('ngx-jantt/rules plain Node (ohne @angular/*) OK');"
   ],
-  { cwd: consumerRoot, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' }
+  { cwd: rulesRoot, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' }
 );
 console.log(rulesProbe.trim());
 

@@ -118,7 +118,7 @@ export const JANTT_LABELS_DE: NgxJanttLabels = {
   lockedPermissionNote: '– nur mit Sperrberechtigung änderbar',
 
   externalUpdateMessage:
-    'Dieser Task wurde extern aktualisiert. Deine Eingaben bleiben erhalten.',
+    'Dieser Task wurde extern aktualisiert. Unberührte Felder wurden übernommen; beim Speichern bleiben deine Änderungen erhalten.',
   applyExternalUpdate: 'Externen Stand übernehmen',
   externalDeletedMessage:
     'Diese Aufgabe wurde extern entfernt. Speichern ist nicht mehr möglich.'
@@ -179,7 +179,7 @@ export const JANTT_LABELS_EN: NgxJanttLabels = {
   lockedPermissionNote: '– requires lock permission to change',
 
   externalUpdateMessage:
-    'This task was updated externally. Your unsaved edits have been preserved.',
+    'This task was updated externally. Untouched fields are synced; saving merges your edits with the latest version.',
   applyExternalUpdate: 'Load external version',
   externalDeletedMessage:
     'This task was deleted externally. Saving is no longer possible.'

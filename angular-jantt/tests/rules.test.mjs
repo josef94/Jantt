@@ -338,3 +338,55 @@ test('A2.14 Lokalisierung (locale: en) liefert englische Prüf- und Lesemodus-Me
   assert.ok(checkEn.reason?.includes('Circular dependency'));
 });
 
+test('A2.15 Entsperren + Verschieben in einem Schritt ist mit allowLockChanges erlaubt; neu gesperrte Aufgabe ohne Recht wird abgelehnt', () => {
+  const confirmed = montageProject();
+  confirmed.tasks[1].locked = true;
+
+  // Unlock + reschedule in one save with allowLockChanges: true -> allowed
+  const unlockAndMove = structuredClone(confirmed);
+  unlockAndMove.tasks[1].locked = false;
+  unlockAndMove.tasks[1].start = '2027-01-15';
+  unlockAndMove.tasks[1].end = '2027-01-17';
+  const rAllowed = checkProject(unlockAndMove, confirmed, undefined, { allowLockChanges: true });
+  assert.equal(rAllowed.ok, true, rAllowed.reason);
+
+  // Creating a new locked task without permission -> rejected
+  const createLocked = structuredClone(montageProject());
+  createLocked.tasks.push({
+    id: 'NEW_LOCKED',
+    title: 'Gesperrt neu',
+    start: '2027-01-12',
+    end: '2027-01-13',
+    locked: true
+  });
+  const rDenied = checkProject(createLocked, montageProject(), undefined, { allowLockChanges: false });
+  assert.equal(rDenied.ok, false);
+  assert.equal(rDenied.code, 'LOCKED_TASK_MODIFIED');
+});
+
+test('A2.16 BFS in computeAffectedTaskIds stoppt an gesperrten Aufgaben und verschiebt deren vorab überlappende Nachfolger nicht', () => {
+  const confirmed = {
+    id: 'locked-barrier',
+    revision: 1,
+    meta: { end: '2027-02-10' },
+    tasks: [
+      { id: 'A', title: 'A', start: '2027-01-10', end: '2027-01-13' },
+      { id: 'B', title: 'B (gesperrt)', start: '2027-01-14', end: '2027-01-16', locked: true },
+      { id: 'C', title: 'C (vorab überlappend)', start: '2027-01-15', end: '2027-01-17' }
+    ],
+    links: [
+      { id: 'L1', source: 'A', target: 'B', type: 'FS', lagDays: 0 },
+      { id: 'L2', source: 'B', target: 'C', type: 'FS', lagDays: 0 }
+    ]
+  };
+
+  // Shorten A -> B does not move, so C must remain pinned at 2027-01-15..2027-01-17
+  const shortenedA = structuredClone(confirmed);
+  shortenedA.tasks[0].end = '2027-01-12';
+  const res = checkProject(shortenedA, confirmed);
+  assert.equal(res.ok, true, res.reason);
+  const taskC = res.plan.tasks.find((t) => t.id === 'C');
+  assert.equal(taskC.start, '2027-01-15');
+  assert.equal(taskC.end, '2027-01-17');
+});
+

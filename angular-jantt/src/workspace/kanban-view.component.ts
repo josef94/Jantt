@@ -423,6 +423,7 @@ export class KanbanViewComponent {
   }
 
   commitInlineTitle(task: ProjectTask): void {
+    if (this.editingTitleTaskId() !== task.id) return;
     const nextTitle = this.inlineTitleDraft().trim();
     this.editingTitleTaskId.set(null);
     if (!nextTitle || nextTitle === task.title || this.readOnly()) return;

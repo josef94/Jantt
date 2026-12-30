@@ -1,5 +1,5 @@
 import type { JanttData } from '@jantt/core';
-import { fromJantt, toJantt } from '#ngx-jantt/adapter';
+import { fromJantt } from '#ngx-jantt/adapter';
 import { checkProject, resolveProjectSchedule } from '#ngx-jantt/rules';
 import type { PlanErrorCode, ProjectPlan } from '#ngx-jantt/contracts';
 
@@ -14,7 +14,6 @@ function janttDataToProjectPlan(data: JanttData): ProjectPlan {
     id: typeof data.meta?.['id'] === 'string' ? (data.meta['id'] as string) : 'legacy-plan',
     revision: typeof data.meta?.revision === 'number' ? data.meta.revision : 1,
     meta: { ...(data.meta ?? {}) },
-    categories: data.categories ? structuredClone(data.categories) : {},
     tasks: [],
     links: []
   };
@@ -68,7 +67,13 @@ export function demoPlan(): JanttData {
 export function resolvePlanSchedule(plan: JanttData): JanttData {
   const project = janttDataToProjectPlan(plan);
   const resolved = resolveProjectSchedule(project);
-  return toJantt(resolved);
+  const datesById = new Map(resolved.tasks.map((t) => [t.id, { start: t.start, end: t.end }]));
+  const cloned = structuredClone(plan);
+  cloned.tasks = cloned.tasks.map((task) => {
+    const next = datesById.get(task.id);
+    return next ? { ...task, start: next.start, end: next.end } : task;
+  });
+  return cloned;
 }
 
 export function checkPlan(candidate: JanttData | ProjectPlan): CheckPlanResult {

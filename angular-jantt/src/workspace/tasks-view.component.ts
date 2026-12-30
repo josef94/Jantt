@@ -413,13 +413,19 @@ export class TasksViewComponent {
 
   constructor() {
     effect(() => {
-      const id = this.plan().id;
-      if (this.lastPlanId && this.lastPlanId !== id) {
+      const p = this.plan();
+      if (this.lastPlanId && this.lastPlanId !== p.id) {
         this.selectedCategory.set('all');
         this.query.set('');
         this.selectedIds.set([]);
+      } else {
+        const validIds = new Set(p.tasks.map((t) => t.id));
+        const cur = this.selectedIds();
+        if (cur.some((id) => !validIds.has(id))) {
+          this.selectedIds.set(cur.filter((id) => validIds.has(id)));
+        }
       }
-      this.lastPlanId = id;
+      this.lastPlanId = p.id;
     });
   }
 

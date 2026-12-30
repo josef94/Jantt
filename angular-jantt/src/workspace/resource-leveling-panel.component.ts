@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import {
   detectOverAllocations,
   levelResources,
@@ -135,6 +135,19 @@ export class ResourceLevelingPanelComponent {
 
   readonly capacityPercent = signal(100);
   readonly preview = signal<LevelingResult | null>(null);
+  private lastSig = '';
+
+  constructor() {
+    effect(() => {
+      const p = this.plan();
+      const cap = this.capacityPercent();
+      const sig = `${p.id}::${p.revision}::${cap}`;
+      if (this.lastSig && this.lastSig !== sig) {
+        this.preview.set(null);
+      }
+      this.lastSig = sig;
+    });
+  }
 
   protected readonly overAllocations = computed<ResourceAllocation[]>(() => {
     try {

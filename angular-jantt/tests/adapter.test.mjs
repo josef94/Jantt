@@ -179,3 +179,25 @@ test('A1.6 Minimaler Plan ohne defaultGapDays und ohne Kategorien bleibt im Roun
   assert.deepEqual(back.links, minimal.links);
 });
 
+test('A1.7 Kleingeschriebene Link-Typen (ss, fs) bleiben im Round-Trip erhalten und ohne synthetische Kategorie-Lecks', () => {
+  const plan = {
+    id: 'p-lower',
+    revision: 1,
+    meta: { title: 'Lowercase', end: '2027-01-29' },
+    tasks: [
+      { id: 'A', title: 'A', start: '2027-01-10', end: '2027-01-11', category: 'ops' },
+      { id: 'B', title: 'B', start: '2027-01-10', end: '2027-01-12', category: 'ops' }
+    ],
+    links: [
+      { id: 'L1', source: 'A', target: 'B', type: 'ss', lagDays: 0 },
+      { id: 'L2', source: 'A', target: 'B', type: 'fs', lagDays: 1 }
+    ]
+  };
+
+  const jantt = toJantt(plan);
+  const back = fromJantt(jantt, plan);
+  assert.equal(back.categories, undefined, 'Synthetisierte Fallback-Kategorie darf nicht zurückfließen');
+  assert.equal(back.links.find((l) => l.id === 'L1')?.type, 'SS');
+  assert.equal(back.links.find((l) => l.id === 'L2')?.type, 'FS');
+});
+

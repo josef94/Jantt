@@ -342,10 +342,9 @@ test.describe('Unabhängige Angular-Consumer-Anwendung (ngx-jantt aus .tgz)', ()
     await expect(barA).toBeVisible();
 
     // Lock toggle button on task bar must be hidden when canEditLocks is false
-    const lockBtnOnBar = barA.locator('button[title*="lock" i], .jantt-lock-btn');
-    if ((await lockBtnOnBar.count()) > 0) {
-      await expect(lockBtnOnBar.first()).toBeHidden();
-    }
+    const lockBtnOnBar = barA.locator('.jantt-task-lock-btn');
+    await expect(lockBtnOnBar).toHaveCount(1);
+    await expect(lockBtnOnBar).toBeHidden();
 
     // Open dialog via keyboard from barA, verify lock checkbox disabled & empty title shows error
     await barA.focus();

@@ -177,6 +177,7 @@ ngx-jantt {
 
 /* Prevent unauthorized lock toggling on task bars when canEditLocks is false */
 .ngx-jantt-locks-fixed .jantt-lock-btn,
+.ngx-jantt-locks-fixed .jantt-task-lock-btn,
 .ngx-jantt-locks-fixed button[title*='lock' i],
 .ngx-jantt-locks-fixed button[aria-label*='lock' i] {
   display: none !important;

@@ -131,3 +131,40 @@ test('A4.7 Projektwechsel während laufendem Speichervorgang lässt saving nicht
   assert.equal(state.getState().confirmedPlan.id, PROJEKTPLAN_ID);
 });
 
+test('A4.8 Timeout-Prüfung erkennt reine Notiz-Änderungen (kein falsches already_saved)', async () => {
+  const store = new LocalTestPlanStore(createAllDemoPlans, new MemoryStorage());
+  const state = new PlanStateController(store);
+  await state.loadPlan(MONTAGE_PLAN_ID);
+
+  store.setFaultMode('connection_lost_uncommitted');
+  const draft = structuredClone(state.getState().confirmedPlan);
+  draft.notes = [{ id: 'n1', title: 'Neu', content: 'Unbestätigte Notiz', updatedAt: '2027-01-10 10:00' }];
+
+  const ok = await state.saveDraft(draft);
+  assert.equal(ok, false);
+  assert.ok(state.getState().uncertainSave);
+
+  const outcome = await state.verifyAndRecoverAfterTimeout();
+  assert.equal(outcome, 'retried_ok', 'Nicht gespeicherte Notiz darf nicht als already_saved verworfen werden');
+  assert.equal(state.getState().confirmedPlan.notes?.length, 1);
+});
+
+test('A4.9 overwriteWithLocalDraft verwirft conflict nicht, wenn bereits ein Speichervorgang läuft', async () => {
+  const baseStore = new LocalTestPlanStore(createAllDemoPlans, new MemoryStorage());
+  const state = new PlanStateController(baseStore);
+  await state.loadPlan(MONTAGE_PLAN_ID);
+  const localDraft = structuredClone(state.getState().confirmedPlan);
+  localDraft.tasks[0].title = 'Lokaler Entwurf';
+
+  baseStore.setFaultMode('version_conflict');
+  await state.saveDraft(localDraft);
+  assert.ok(state.getState().conflict, 'Vorbedingung: Konflikt muss bestehen');
+
+  // Simulate saving in progress while a conflict is active
+  state.snapshot = { ...state.snapshot, saving: true };
+
+  const result = await state.overwriteWithLocalDraft();
+  assert.equal(result, false);
+  assert.ok(state.getState().conflict, 'Konflikt darf während laufendem Speichern nicht verworfen werden');
+});
+

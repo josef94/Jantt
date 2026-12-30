@@ -47,7 +47,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
     if (bin.endDate <= deadline) {
       onTime += freq;
     } else if (bin.startDate <= deadline && bin.endDate > bin.startDate) {
-      const span = Math.max(1, diffDays(bin.startDate, bin.endDate));
+      const span = Math.max(1, diffDays(bin.startDate, bin.endDate) + 1);
       const within = Math.max(0, diffDays(bin.startDate, deadline) + 1);
       onTime += freq * Math.min(1, within / span);
     }
@@ -378,9 +378,9 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
                 <div class="pm-driver-row">
                   <span class="ws-mono">{{ drv.taskId }}</span>
                   <div class="kb-prog-track" style="flex: 1;">
-                    <div class="kb-prog-fill" [style.width.%]="Math.round(drv.criticalityIndex * 100)" style="background: #F43F5E;"></div>
+                    <div class="kb-prog-fill" [style.width.%]="Math.min(100, Math.max(0, Math.round(drv.criticalityIndex)))" style="background: #F43F5E;"></div>
                   </div>
-                  <span class="ws-mono">{{ Math.round(drv.criticalityIndex * 100) }}%</span>
+                  <span class="ws-mono">{{ Math.min(100, Math.max(0, Math.round(drv.criticalityIndex))) }}%</span>
                 </div>
               }
             </div>
@@ -498,11 +498,24 @@ export class AnalyticsViewComponent {
     const jd = toJantt(p);
     const gap = jd.meta?.defaultGapDays ?? 1;
     const cpm = calculateCriticalPath(jd.tasks, { defaultGapDays: gap });
-    const statusDate = p.meta.start || jd.tasks[0]?.start || '2027-01-10';
+    const start = p.meta.start || jd.tasks[0]?.start || cpm.projectEarlyFinish;
+    const horizonEnd = p.meta.end || cpm.projectEarlyFinish || start;
+    const today = new Date().toISOString().slice(0, 10);
+    const statusDate =
+      today >= start && today <= horizonEnd
+        ? today
+        : start && horizonEnd
+          ? new Date(
+              Math.floor(
+                (Date.parse(`${start}T00:00:00Z`) + Date.parse(`${horizonEnd}T00:00:00Z`)) / 2
+              )
+            )
+              .toISOString()
+              .slice(0, 10)
+          : start;
     const evm = calculateEVM(jd.tasks, { defaultGapDays: gap, statusDate });
     const health = auditScheduleIntegrity(jd.tasks, cpm);
     const pert = calculatePertRisk(jd.tasks, cpm, p.meta.end);
-    const start = p.meta.start || jd.tasks[0]?.start || cpm.projectEarlyFinish;
     const durationDays = start && cpm.projectEarlyFinish ? Math.max(1, diffDays(start, cpm.projectEarlyFinish) + 1) : 1;
     const onSchedule = !p.meta.end || cpm.projectEarlyFinish <= p.meta.end;
     return { jd, cpm, evm, health, pert, durationDays, onSchedule };
@@ -642,20 +655,24 @@ export class AnalyticsViewComponent {
   });
 
   runMonteCarlo(): void {
-    const jd = toJantt(this.plan());
-    const varianceMap: Record<UncertaintyPreset, { opt: number; pes: number }> = {
-      low: { opt: 0.08, pes: 0.14 },
-      standard: { opt: 0.2, pes: 0.35 },
-      high: { opt: 0.32, pes: 0.56 }
-    };
-    const v = varianceMap[this.mcPreset()];
-    const result = runMonteCarloSimulation(jd.tasks, {
-      iterations: this.mcIterations(),
-      defaultOptimisticVariance: v.opt,
-      defaultPessimisticVariance: v.pes,
-      seed: 42
-    });
-    this.simulation.set(result);
+    try {
+      const jd = toJantt(this.plan());
+      const varianceMap: Record<UncertaintyPreset, { opt: number; pes: number }> = {
+        low: { opt: 0.08, pes: 0.14 },
+        standard: { opt: 0.2, pes: 0.35 },
+        high: { opt: 0.32, pes: 0.56 }
+      };
+      const v = varianceMap[this.mcPreset()];
+      const result = runMonteCarloSimulation(jd.tasks, {
+        iterations: this.mcIterations(),
+        defaultOptimisticVariance: v.opt,
+        defaultPessimisticVariance: v.pes,
+        seed: 42
+      });
+      this.simulation.set(result);
+    } catch {
+      this.simulation.set(null);
+    }
   }
 
   formatCurrency(amount: number): string {

@@ -225,7 +225,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         error: {
           kind: 'CONNECTION_LOST',
           message: 'Verbindung nach dem Senden abgebrochen (simuliert: Speicherstand unklar). Bitte zuerst Serverstand abfragen.',
-          localDraft: structuredClone(plan)
+          localDraft: structuredClone(validation.plan)
         }
       };
     }

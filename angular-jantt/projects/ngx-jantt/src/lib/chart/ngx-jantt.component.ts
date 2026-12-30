@@ -11,6 +11,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild
 } from '@angular/core';
 import { getTheme, type JanttData } from '@jantt/core';
@@ -235,7 +236,7 @@ export class NgxJanttComponent implements OnDestroy {
         this.focusReturnTarget = null;
         this.focusReturnTaskId = null;
       } else if (this.lastPlanRef !== null && this.lastPlanRef !== currentPlan) {
-        this.reconcileOpenDialogWithPlan(currentPlan);
+        untracked(() => this.reconcileOpenDialogWithPlan(currentPlan));
       }
 
       let chartPlan = currentPlan;
@@ -328,7 +329,14 @@ export class NgxJanttComponent implements OnDestroy {
     }
 
     const confirmed = this.plan();
-    const outcome = processDialogSave(event, confirmed, this.rule(), {
+    const effectiveEvent: TaskDialogSaveEvent =
+      event.mode === 'create' && confirmed.tasks.some((t) => t.id === event.task.id)
+        ? {
+            ...event,
+            task: { ...event.task, id: createNextTaskId(confirmed.tasks) }
+          }
+        : event;
+    const outcome = processDialogSave(effectiveEvent, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
       locale: this.locale()
     });

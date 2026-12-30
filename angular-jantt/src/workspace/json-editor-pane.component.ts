@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, input, output, signal } from '@angular/core';
 import { checkProject, type ProjectPlan } from 'ngx-jantt';
 
 @Component({
@@ -91,18 +91,31 @@ export class JsonEditorPaneComponent {
   readonly isDirty = signal(false);
   readonly copied = signal(false);
   private lastPlanId = '';
+  private pendingApplyBase: ProjectPlan | null = null;
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
       const p = this.plan();
       if (this.lastPlanId && this.lastPlanId !== p.id) {
         this.isDirty.set(false);
+        this.pendingApplyBase = null;
+      } else if (this.pendingApplyBase !== null && p !== this.pendingApplyBase) {
+        this.isDirty.set(false);
+        this.pendingApplyBase = null;
       }
       this.lastPlanId = p.id;
       if (!this.isDirty()) {
         this.text.set(JSON.stringify(p, null, 2));
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    if (this.copyTimer !== null) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = null;
+    }
   }
 
   readonly validation = computed<{
@@ -132,7 +145,7 @@ export class JsonEditorPaneComponent {
       }
       const check = checkProject(parsed, this.plan(), undefined, {
         autoResolve: false,
-        allowLockChanges: true
+        allowLockChanges: false
       });
       if (!check.ok) {
         return {
@@ -172,7 +185,11 @@ export class JsonEditorPaneComponent {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(this.text());
         this.copied.set(true);
-        setTimeout(() => this.copied.set(false), 1800);
+        if (this.copyTimer !== null) clearTimeout(this.copyTimer);
+        this.copyTimer = setTimeout(() => {
+          this.copied.set(false);
+          this.copyTimer = null;
+        }, 1800);
       }
     } catch {
       // ignore clipboard restrictions
@@ -181,6 +198,7 @@ export class JsonEditorPaneComponent {
 
   resetBuffer(): void {
     this.isDirty.set(false);
+    this.pendingApplyBase = null;
     this.text.set(JSON.stringify(this.plan(), null, 2));
   }
 
@@ -188,12 +206,13 @@ export class JsonEditorPaneComponent {
     if (this.readOnly()) return;
     const v = this.validation();
     if (!v.valid || !v.parsed) return;
+    const current = this.plan();
     const candidate: ProjectPlan = {
       ...v.parsed,
-      id: this.plan().id,
-      revision: this.plan().revision
+      id: current.id,
+      revision: current.revision
     };
-    this.isDirty.set(false);
+    this.pendingApplyBase = current;
     this.planApply.emit(candidate);
   }
 }

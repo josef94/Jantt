@@ -92,7 +92,8 @@ export function toJantt(plan: ProjectPlan): JanttData {
     } else if (!categories[domainCategory]) {
       categories[domainCategory] = {
         label: domainCategory,
-        color: task.color || '#3B82F6'
+        color: task.color || '#3B82F6',
+        __ngxSynthesized: true
       };
     }
 
@@ -113,7 +114,7 @@ export function toJantt(plan: ProjectPlan): JanttData {
     let dependsOn: Task['dependsOn'];
     if (incomingLinks.length > 0) {
       dependsOn = incomingLinks.map((link): DependencyItem => {
-        const type = (link.type || 'FS') as ProjectLinkType;
+        const type = (link.type || 'FS').toUpperCase() as ProjectLinkType;
         const lag = link.lagDays ?? 0;
         if (type === 'FS' && lag === 0) {
           return link.source;
@@ -316,8 +317,10 @@ export function fromJantt(
 
   if (data.categories) {
     for (const [key, cat] of Object.entries(data.categories)) {
-      if (!isInternalCategoryKey(key) && !nextCategories[key]) {
-        nextCategories[key] = deepClone(cat);
+      if (!isInternalCategoryKey(key) && !nextCategories[key] && !cat?.['__ngxSynthesized']) {
+        const cleaned = deepClone(cat);
+        delete cleaned['__ngxSynthesized'];
+        nextCategories[key] = cleaned;
         addedDomainCategory = true;
       }
     }
@@ -433,7 +436,8 @@ export function fromJantt(
   const exactIndex = new Map<string, number[]>();
   const pairIndex = new Map<string, number[]>();
   availablePrevLinks.forEach((prevLink, idx) => {
-    const exactKey = `${prevLink.source}\u0000${prevLink.target}\u0000${prevLink.type}\u0000${prevLink.lagDays ?? 0}`;
+    const prevType = (prevLink.type || 'FS').toUpperCase();
+    const exactKey = `${prevLink.source}\u0000${prevLink.target}\u0000${prevType}\u0000${prevLink.lagDays ?? 0}`;
     const pairKey = `${prevLink.source}\u0000${prevLink.target}`;
     const eList = exactIndex.get(exactKey) ?? [];
     eList.push(idx);

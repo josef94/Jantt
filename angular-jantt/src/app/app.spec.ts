@@ -4,9 +4,8 @@ import { App } from './app';
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [App],
-    })
-      .compileComponents();
+      imports: [App]
+    }).compileComponents();
   });
 
   it('should create the app', () => {
@@ -15,10 +14,12 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', async () => {
+  it('should render workspace header title', async () => {
     const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, angular-jantt');
+    const title = compiled.querySelector('[data-testid="demo-page-title"]')?.textContent?.trim();
+    expect(title).toBeTruthy();
   });
 });

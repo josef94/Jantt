@@ -16,7 +16,8 @@ export async function exportPlanContent(
     };
   }
 
-  const janttData = toJantt(plan);
+  const visualData = toJantt(plan);
+  const cleanData = toCleanExportJanttData(plan);
   const interop = await import('@jantt/interop');
 
   switch (format) {
@@ -24,13 +25,13 @@ export async function exportPlanContent(
       return {
         filename: `${slug}.csv`,
         mimeType: 'text/csv;charset=utf-8',
-        content: interop.exportSpreadsheetCsv(janttData)
+        content: interop.exportSpreadsheetCsv(cleanData)
       };
     case 'svg':
       return {
         filename: `${slug}.svg`,
         mimeType: 'image/svg+xml;charset=utf-8',
-        content: interop.exportExecutiveReportSvg(janttData.tasks, {
+        content: interop.exportExecutiveReportSvg(visualData.tasks, {
           title: plan.meta.title || plan.id,
           theme: 'light'
         })
@@ -39,24 +40,73 @@ export async function exportPlanContent(
       return {
         filename: `${slug}-msproject.xml`,
         mimeType: 'application/xml;charset=utf-8',
-        content: interop.exportMsProjectXml(janttData)
+        content: interop.exportMsProjectXml(cleanData)
       };
     case 'xer':
       return {
         filename: `${slug}-primavera.xer`,
         mimeType: 'text/plain;charset=utf-8',
-        content: interop.exportPrimaveraXer(janttData)
+        content: interop.exportPrimaveraXer(cleanData)
       };
     case 'html':
       return {
         filename: `${slug}-report.html`,
         mimeType: 'text/html;charset=utf-8',
-        content: interop.exportExecutiveReportHtml(janttData.tasks, {
+        content: interop.exportExecutiveReportHtml(visualData.tasks, {
           title: plan.meta.title || plan.id,
           theme: 'light'
         })
       };
   }
+}
+
+/**
+ * Produces a clean `JanttData` representation for lossless CSV/XML/XER exports:
+ * uses real domain category keys (never internal `__ngx_color__*` sentinels)
+ * and sets `defaultGapDays: 0` so FS lag-0 links export without a phantom +1 day lag.
+ */
+function toCleanExportJanttData(plan: ProjectPlan): JanttData {
+  const categories: JanttData['categories'] = plan.categories
+    ? structuredClone(plan.categories)
+    : {};
+  const linksByTarget = new Map<string, ProjectPlan['links']>();
+  for (const link of plan.links ?? []) {
+    const list = linksByTarget.get(link.target) ?? [];
+    list.push(link);
+    linksByTarget.set(link.target, list);
+  }
+  const tasks: JanttData['tasks'] = (plan.tasks ?? []).map((task) => {
+    const cat = task.category?.trim() || 'general';
+    if (!categories[cat]) {
+      categories[cat] = { label: cat, color: task.color || '#3B82F6' };
+    }
+    const incoming = linksByTarget.get(task.id) ?? [];
+    const dependsOn =
+      incoming.length > 0
+        ? incoming.map((l) => {
+            const type = (l.type || 'FS').toUpperCase();
+            const lag = l.lagDays ?? 0;
+            return type === 'FS' && lag === 0
+              ? l.source
+              : { id: l.source, type: type as 'FS' | 'SS' | 'FF' | 'SF', lagDays: lag, lag };
+          })
+        : undefined;
+    return {
+      ...structuredClone(task),
+      id: String(task.id),
+      label: task.title,
+      category: cat,
+      ...(dependsOn ? { dependsOn } : {})
+    };
+  });
+  return {
+    meta: {
+      ...structuredClone(plan.meta ?? {}),
+      defaultGapDays: 0
+    } as JanttData['meta'],
+    categories,
+    tasks
+  };
 }
 
 export function triggerFileDownload(filename: string, mimeType: string, content: string): void {
@@ -89,7 +139,8 @@ export async function importPlanFromFileText(
       return {
         ...imported,
         id: basePlan.id,
-        revision: basePlan.revision
+        revision: basePlan.revision,
+        meta: imported.meta && typeof imported.meta === 'object' ? imported.meta : {}
       };
     }
     if (Array.isArray(parsed['tasks'])) {
@@ -116,13 +167,22 @@ export async function importPlanFromFileText(
 }
 
 function janttToImportedPlan(janttData: JanttData, basePlan: ProjectPlan): ProjectPlan {
+  const cleanMeta: Record<string, unknown> = { ...(janttData.meta ?? {}) };
+  if (cleanMeta['defaultGapDays'] === 0) {
+    delete cleanMeta['defaultGapDays'];
+  }
   const skeleton: ProjectPlan = {
     id: basePlan.id,
     revision: basePlan.revision,
-    meta: { ...(janttData.meta ?? {}) },
-    categories: janttData.categories ? structuredClone(janttData.categories) : undefined,
+    meta: cleanMeta as ProjectPlan['meta'],
     tasks: [],
     links: []
   };
-  return fromJantt(janttData, skeleton);
+  const imported = fromJantt(janttData, skeleton);
+  imported.links = imported.links.map((l) => ({
+    ...l,
+    type: (l.type || 'FS').toUpperCase(),
+    lagDays: l.lagDays ?? 0
+  }));
+  return imported;
 }

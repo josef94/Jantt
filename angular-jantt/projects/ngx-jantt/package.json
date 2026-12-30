@@ -18,6 +18,11 @@
   "peerDependencies": {
     "@angular/core": "^22.3.0"
   },
+  "peerDependenciesMeta": {
+    "@angular/core": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "@jantt/core": "1.1.0"
   },

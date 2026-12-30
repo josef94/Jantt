@@ -561,16 +561,19 @@ function buildResult(
 function computeAffectedTaskIds(
   tasks: ProjectTask[],
   links: ProjectLink[],
+  taskById: ReadonlyMap<string, ProjectTask>,
   confirmedById: ReadonlyMap<string, ProjectTask>,
   confirmedFsLinkKeys: ReadonlySet<string>
 ): Set<string> {
   const dirtyRoots = new Set<string>();
+  const dateChangedIds = new Set<string>();
   const outgoing = new Map<string, string[]>();
 
   for (const task of tasks) {
     const prev = confirmedById.get(task.id);
     if (!prev || task.start !== prev.start || task.end !== prev.end) {
       dirtyRoots.add(task.id);
+      dateChangedIds.add(task.id);
     }
   }
 
@@ -595,6 +598,10 @@ function computeAffectedTaskIds(
     const id = queue.shift()!;
     if (affected.has(id)) continue;
     affected.add(id);
+    // Stop cascading through locked tasks whose own dates did not change
+    if (Boolean(taskById.get(id)?.locked) && !dateChangedIds.has(id)) {
+      continue;
+    }
     for (const nextId of outgoing.get(id) ?? []) {
       if (!affected.has(nextId)) {
         queue.push(nextId);
@@ -747,13 +754,22 @@ export function checkProject(
             taskIds: [task.id]
           });
         }
-        if ((prev.locked || task.locked) && (task.start !== prev.start || task.end !== prev.end)) {
+        const datesFrozen = allowLockChanges
+          ? Boolean(prev.locked) && Boolean(task.locked)
+          : Boolean(prev.locked) || Boolean(task.locked);
+        if (datesFrozen && (task.start !== prev.start || task.end !== prev.end)) {
           issues.push({
             code: 'LOCKED_TASK_MODIFIED',
             message: msg.lockedTaskDateModified(task.title || task.id, prev.start, prev.end),
             taskIds: [task.id]
           });
         }
+      } else if (!allowLockChanges && Boolean(task.locked)) {
+        issues.push({
+          code: 'LOCKED_TASK_MODIFIED',
+          message: msg.lockFlagChangeDenied(task.title || task.id),
+          taskIds: [task.id]
+        });
       }
     }
     for (const prev of confirmed.tasks ?? []) {
@@ -788,7 +804,7 @@ export function checkProject(
   // 6. Resolve schedule only for affected subgraph when `confirmed` is provided
   const affectedTaskIds =
     confirmedById && confirmedFsLinkKeys
-      ? computeAffectedTaskIds(tasks, links, confirmedById, confirmedFsLinkKeys)
+      ? computeAffectedTaskIds(tasks, links, taskById, confirmedById, confirmedFsLinkKeys)
       : undefined;
   const checkedPlan = autoResolve
     ? resolveProjectSchedule(clonedCandidate, affectedTaskIds)

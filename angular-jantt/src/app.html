@@ -195,7 +195,13 @@
             <button type="button" class="ws-btn ws-btn-sm" data-testid="demo-conflict-keep-server" (click)="keepServerVersion()">
               Serverstand übernehmen
             </button>
-            <button type="button" class="ws-btn ws-btn-primary ws-btn-sm" data-testid="demo-conflict-apply-draft" (click)="applyLocalDraft()">
+            <button
+              type="button"
+              class="ws-btn ws-btn-primary ws-btn-sm"
+              data-testid="demo-conflict-apply-draft"
+              [disabled]="effectiveReadOnly()"
+              (click)="applyLocalDraft()"
+            >
               Eigenen Entwurf speichern
             </button>
           </div>
@@ -207,7 +213,13 @@
           <h2 class="ws-section-title">Unklarer Speicherstand nach Verbindungsabbruch (simuliert)</h2>
           <p>{{ uncertain.message }}</p>
           <div>
-            <button type="button" class="ws-btn ws-btn-primary ws-btn-sm" data-testid="demo-timeout-verify" (click)="recoverAfterTimeout()">
+            <button
+              type="button"
+              class="ws-btn ws-btn-primary ws-btn-sm"
+              data-testid="demo-timeout-verify"
+              [disabled]="effectiveReadOnly()"
+              (click)="recoverAfterTimeout()"
+            >
               Speicherstand prüfen (ohne Doppelspeicherung)
             </button>
           </div>
@@ -599,6 +611,7 @@
               @defer (on immediate) {
                 <app-canvas-view
                   [plan]="currentPlan"
+                  [theme]="activeTheme()"
                   (taskSelect)="openTaskFromWorkspace($event)"
                 />
               } @placeholder {
