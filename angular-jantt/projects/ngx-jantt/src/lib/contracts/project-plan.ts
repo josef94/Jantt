@@ -1,3 +1,7 @@
+import type { JanttLocale } from '../i18n/messages';
+
+export type { JanttLocale };
+
 export type ProjectLinkType = 'FS' | 'SS' | 'FF' | 'SF' | (string & {});
 
 export interface ProjectMeta {
@@ -135,6 +139,8 @@ export interface PlanCheckOptions {
   rejectUnsupported?: boolean;
   /** When true, allows changing a task's `locked` flag relative to `confirmed`. Defaults to false. */
   allowLockChanges?: boolean;
+  /** Locale for validation and read-only messages. Defaults to `'de'`. */
+  locale?: JanttLocale;
 }
 
 export interface RendererBridgeOptions {

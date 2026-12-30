@@ -1,9 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { toJantt } from './adapter/project-adapter';
+import { JanttChartBridge } from './chart/jantt-chart-bridge';
 import { NgxJanttComponent } from './chart/ngx-jantt.component';
 import {
   DEMO_MONTAGE_PLAN,
   type JanttFailureEvent,
+  type JanttLocale,
   type PlanRule,
   type ProjectPlan,
   type ProjectTask
@@ -20,6 +24,7 @@ import {
       [useBuiltInDialog]="useBuiltInDialog()"
       [canEditLocks]="canEditLocks()"
       [theme]="theme()"
+      [locale]="locale()"
       [rule]="rule()"
       (planChange)="onPlanChange($event)"
       (taskSelected)="onTaskSelected($event)"
@@ -34,6 +39,7 @@ class TestHostComponent {
   readonly useBuiltInDialog = signal(true);
   readonly canEditLocks = signal(false);
   readonly theme = signal('swiss-light');
+  readonly locale = signal<JanttLocale>('de');
   readonly rule = signal<PlanRule | undefined>(undefined);
 
   readonly emittedPlans: ProjectPlan[] = [];
@@ -272,5 +278,203 @@ describe('NgxJanttComponent (A3)', () => {
     fixture.componentInstance.plan.set(removed);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeNull();
+  });
+
+  it('löscht geleerte Felder (Verantwortlich, Budget) beim Speichern im Dialog wirklich', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    const planWithFields = structuredClone(DEMO_MONTAGE_PLAN);
+    planWithFields.tasks[0] = {
+      ...planWithFields.tasks[0],
+      assignee: 'Team Alpha',
+      estimatedCost: 12000
+    };
+    fixture.componentInstance.plan.set(planWithFields);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+    cmp.openTask('A');
+    fixture.detectChanges();
+
+    const assigneeInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-assignee"]')!;
+    const costInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-cost"]')!;
+    assigneeInput.value = '';
+    assigneeInput.dispatchEvent(new Event('input'));
+    costInput.value = '';
+    costInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+
+    const savedA = fixture.componentInstance.plan().tasks.find((t) => t.id === 'A')!;
+    expect('assignee' in savedA).toBe(false);
+    expect('estimatedCost' in savedA).toBe(false);
+  });
+
+  it('bewahrt ungespeicherte Eingaben bei externem Plan-Update, ignoriert fremde Task-Updates und warnt bei Löschen', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+
+    cmp.openTask('A');
+    fixture.detectChanges();
+
+    // User starts typing in dialog
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Mein getippter Titel';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    // Unrelated update to task B -> no banner, typed text preserved
+    const bUpdated = structuredClone(DEMO_MONTAGE_PLAN);
+    bUpdated.tasks[1].title = 'Probelauf extern';
+    fixture.componentInstance.plan.set(bUpdated);
+    fixture.detectChanges();
+    expect(titleInput.value).toBe('Mein getippter Titel');
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-external-update"]')).toBeNull();
+
+    // Update to task A -> typed text preserved + warning banner shown
+    const aUpdated = structuredClone(bUpdated);
+    aUpdated.tasks[0].title = 'Montage extern';
+    fixture.componentInstance.plan.set(aUpdated);
+    fixture.detectChanges();
+    expect(titleInput.value).toBe('Mein getippter Titel');
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-external-update"]')).toBeTruthy();
+
+    // Applying external version loads it
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-apply-external"]')!.click();
+    fixture.detectChanges();
+    expect(titleInput.value).toBe('Montage extern');
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-external-update"]')).toBeNull();
+
+    // Make dirty again, then delete task A externally -> keeps dialog open with error and disables Save
+    titleInput.value = 'Wieder geändert';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const aDeleted = structuredClone(aUpdated);
+    aDeleted.tasks = aDeleted.tasks.filter((t) => t.id !== 'A');
+    aDeleted.links = [];
+    fixture.componentInstance.plan.set(aDeleted);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-external-deleted"]')).toBeTruthy();
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')?.disabled).toBe(true);
+  });
+
+  it('erhält Kategoriefarbe (kein color) und Nachkomma-Fortschritt (0.333) beim Speichern ohne Änderung', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    const plan = structuredClone(DEMO_MONTAGE_PLAN);
+    delete plan.tasks[0].color;
+    plan.tasks[0].progress = 0.333;
+    fixture.componentInstance.plan.set(plan);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+
+    // 1. Save untouched -> 0 planChange events
+    cmp.openTask('A');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-color-reset"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.emittedPlans.length).toBe(0);
+
+    // 2. Rename only -> color stays undefined, progress stays 0.333
+    cmp.openTask('A');
+    fixture.detectChanges();
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Montage umbenannt';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+
+    const afterRename = fixture.componentInstance.plan().tasks.find((t) => t.id === 'A')!;
+    expect(afterRename.color).toBeUndefined();
+    expect(afterRename.progress).toBe(0.333);
+
+    // 3. Reset custom color removes color property
+    cmp.openTask('B');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-color-reset"]')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.plan().tasks.find((t) => t.id === 'B')!.color).toBeUndefined();
+  });
+
+  it('öffnet Pläne mit Uhrzeiten (ISO-DateTime) automatisch im Lesemodus', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    const withTime = structuredClone(DEMO_MONTAGE_PLAN);
+    withTime.tasks[0].start = '2027-01-10T08:00';
+    fixture.componentInstance.plan.set(withTime);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="ngx-jantt-unsupported-banner"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="ngx-jantt-readonly-badge"]')).toBeTruthy();
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-add-task"]')?.disabled).toBe(true);
+  });
+
+  it('rendert englische Oberflächen- und Validierungstexte bei [locale]="en"', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.componentInstance.locale.set('en');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain('Project end');
+    expect(el.querySelector('[data-testid="ngx-jantt-add-task"]')?.textContent).toContain('New task');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-add-task"]')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog-error"]')?.textContent).toContain(
+      'Please enter a title'
+    );
+  });
+
+  it('verhindert Zurückspringen auf alte Balkentermine während asynchronem Speichern und rollt bei Fehler zurück', async () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    const host = fixture.componentInstance;
+    const updateSpy = vi.spyOn(JanttChartBridge.prototype, 'update');
+    fixture.detectChanges();
+
+    const cmp = fixture.debugElement.children[0].componentInstance as any;
+    const draft = toJantt(host.plan());
+    draft.tasks[0].start = '2027-01-12';
+    draft.tasks[0].end = '2027-01-15';
+
+    // Simulate async host: sets saving=true synchronously inside planChange without updating plan yet
+    const origOnPlanChange = host.onPlanChange.bind(host);
+    host.onPlanChange = (next: ProjectPlan) => {
+      host.emittedPlans.push(next);
+      host.saving.set(true);
+    };
+
+    updateSpy.mockClear();
+    cmp.handleChartCommit(draft);
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    // Every update during saving must show the pending dragged date, NEVER snapping back to 2027-01-10
+    expect(updateSpy).toHaveBeenCalled();
+    for (const [dataArg] of updateSpy.mock.calls) {
+      expect(dataArg.tasks.find((t) => t.id === 'A')?.start).toBe('2027-01-12');
+    }
+
+    // Async save fails: saving returns to false without updating plan -> rolls back to 2027-01-10
+    updateSpy.mockClear();
+    host.saving.set(false);
+    fixture.detectChanges();
+    expect(updateSpy).toHaveBeenCalled();
+    const lastData = updateSpy.mock.calls[updateSpy.mock.calls.length - 1][0];
+    expect(lastData.tasks.find((t) => t.id === 'A')?.start).toBe('2027-01-10');
+
+    host.onPlanChange = origOnPlanChange;
+    updateSpy.mockRestore();
   });
 });

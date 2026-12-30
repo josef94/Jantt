@@ -220,3 +220,121 @@ test('A2.9 Sperrstatus (locked) darf ohne allowLockChanges nicht aufgehoben oder
   assert.equal(allowed.ok, true, allowed.reason);
 });
 
+test('A2.10 Umbenennen oder Ändern von A verschiebt keine unabhängige, vorab überlappende Kette (X -> Y)', () => {
+  const confirmed = {
+    id: 'unrelated-overlap',
+    revision: 1,
+    meta: { end: '2027-04-30' },
+    tasks: [
+      { id: 'A', title: 'Montage', start: '2027-03-01', end: '2027-03-03' },
+      { id: 'X', title: 'Vorlauf', start: '2027-03-05', end: '2027-03-10' },
+      { id: 'Y', title: 'Abgeschlossen', start: '2027-03-08', end: '2027-03-09', status: 'completed' }
+    ],
+    links: [{ id: 'LXY', source: 'X', target: 'Y', type: 'FS', lagDays: 0 }]
+  };
+
+  // Rename only A -> X and Y must remain completely untouched
+  const renamedA = structuredClone(confirmed);
+  renamedA.tasks[0].title = 'Montage umbenannt';
+  const rRename = checkProject(renamedA, confirmed);
+  assert.equal(rRename.ok, true, rRename.reason);
+  const yAfterRename = rRename.plan.tasks.find((t) => t.id === 'Y');
+  assert.equal(yAfterRename.start, '2027-03-08');
+  assert.equal(yAfterRename.end, '2027-03-09');
+
+  // Move X -> now Y IS in the affected subgraph and shifts forward
+  const movedX = structuredClone(confirmed);
+  movedX.tasks[1].end = '2027-03-12';
+  const rMoveX = checkProject(movedX, confirmed);
+  assert.equal(rMoveX.ok, true, rMoveX.reason);
+  const yAfterMoveX = rMoveX.plan.tasks.find((t) => t.id === 'Y');
+  assert.equal(yAfterMoveX.start, '2027-03-13');
+  assert.equal(yAfterMoveX.end, '2027-03-14');
+});
+
+test('A2.11 Bereits verspätete Projekte erlauben Umbenennen anderer Aufgaben und Verkürzen der späten Aufgabe', () => {
+  const confirmed = {
+    id: 'late-project',
+    revision: 1,
+    meta: { end: '2027-01-29' },
+    tasks: [
+      { id: 'A', title: 'Früh', start: '2027-01-10', end: '2027-01-15' },
+      { id: 'LATE', title: 'Verspätet', start: '2027-01-25', end: '2027-02-10' }
+    ],
+    links: []
+  };
+
+  // Rename unrelated task A -> allowed
+  const renameA = structuredClone(confirmed);
+  renameA.tasks[0].title = 'Früh (neu)';
+  const rRename = checkProject(renameA, confirmed);
+  assert.equal(rRename.ok, true, rRename.reason);
+
+  // Shorten LATE from 2027-02-10 to 2027-02-05 (still > 2027-01-29) -> allowed
+  const shortenLate = structuredClone(confirmed);
+  shortenLate.tasks[1].end = '2027-02-05';
+  const rShorten = checkProject(shortenLate, confirmed);
+  assert.equal(rShorten.ok, true, rShorten.reason);
+
+  // Extend LATE further from 2027-02-10 to 2027-02-12 -> rejected
+  const extendLate = structuredClone(confirmed);
+  extendLate.tasks[1].end = '2027-02-12';
+  const rExtend = checkProject(extendLate, confirmed);
+  assert.equal(rExtend.ok, false);
+  assert.equal(rExtend.code, 'PROJECT_END_EXCEEDED');
+
+  // Push on-time task A past meta.end -> rejected
+  const pushOnTime = structuredClone(confirmed);
+  pushOnTime.tasks[0].end = '2027-02-02';
+  const rPush = checkProject(pushOnTime, confirmed);
+  assert.equal(rPush.ok, false);
+  assert.equal(rPush.code, 'PROJECT_END_EXCEEDED');
+});
+
+test('A2.12 Aufgaben mit Uhrzeit werden als UNSUPPORTED_FEATURE (Lesemodus) erkannt, echte Fehldaten bleiben INVALID_DATE', () => {
+  const withTime = montageProject();
+  withTime.tasks[0].start = '2027-01-10T08:00';
+  const support = inspectPlanSupport(withTime);
+  assert.equal(support.supported, false);
+  assert.ok(support.readOnlyReasons.some((r) => r.includes('Uhrzeit')));
+
+  const checkTime = checkProject(withTime);
+  assert.equal(checkTime.ok, false);
+  assert.equal(checkTime.code, 'UNSUPPORTED_FEATURE');
+
+  const invalid = montageProject();
+  invalid.tasks[0].end = '2027-02-30';
+  const checkInvalid = checkProject(invalid);
+  assert.equal(checkInvalid.ok, false);
+  assert.equal(checkInvalid.code, 'INVALID_DATE');
+});
+
+test('A2.13 Löschen einer gesperrten Aufgabe wird von checkProject abgelehnt', () => {
+  const confirmed = montageProject();
+  confirmed.tasks[1].locked = true;
+
+  const deletedLocked = structuredClone(confirmed);
+  deletedLocked.tasks = deletedLocked.tasks.filter((t) => t.id !== 'B');
+  deletedLocked.links = [];
+
+  const res = checkProject(deletedLocked, confirmed);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'LOCKED_TASK_MODIFIED');
+  assert.deepEqual(res.affectedTaskIds, ['B']);
+});
+
+test('A2.14 Lokalisierung (locale: en) liefert englische Prüf- und Lesemodus-Meldungen', () => {
+  const withTime = montageProject();
+  withTime.tasks[0].start = '2027-01-10T08:00';
+  const supportEn = inspectPlanSupport(withTime, 'en');
+  assert.equal(supportEn.supported, false);
+  assert.ok(supportEn.readOnlyReasons[0].includes('read-only'));
+
+  const cyclic = montageProject();
+  cyclic.links.push({ id: 'L3', source: 'C', target: 'A', type: 'FS', lagDays: 0 });
+  const checkEn = checkProject(cyclic, montageProject(), undefined, { locale: 'en' });
+  assert.equal(checkEn.ok, false);
+  assert.equal(checkEn.code, 'CYCLE_DETECTED');
+  assert.ok(checkEn.reason?.includes('Circular dependency'));
+});
+

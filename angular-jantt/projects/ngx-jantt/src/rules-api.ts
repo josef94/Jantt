@@ -10,6 +10,7 @@ export {
   inspectPlanSupport,
   resolveProjectSchedule
 } from './lib/rules/schedule-rules';
+export type { JanttLocale } from './lib/i18n/messages';
 export type {
   AdapterConversionResult,
   CreateLinkIdFn,

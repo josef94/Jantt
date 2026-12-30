@@ -11,6 +11,12 @@ export {
   inspectPlanSupport,
   resolveProjectSchedule
 } from './lib/rules/schedule-rules';
+export {
+  JANTT_LABELS_DE,
+  JANTT_LABELS_EN,
+  resolveJanttLabels
+} from './lib/i18n/messages';
+export type { JanttLocale, NgxJanttLabels } from './lib/i18n/messages';
 export type {
   AdapterConversionResult,
   CreateLinkIdFn,

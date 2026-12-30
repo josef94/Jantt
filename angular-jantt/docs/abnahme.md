@@ -2,11 +2,11 @@
 
 ## 1. Testumgebung und Browser-Installation
 
-- **Datum:** 2026-12-18
+- **Datum:** 2026-12-30
 - **Betriebssystem:** Windows (x64)
 - **Node.js / npm:** `v26.15.0` / `11.21.3`
 - **Angular / CLI:** `@angular/core` `22.3.3`, `@angular/build` `22.3.2`, `@angular/cli` `22.3.2`
-- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `78.601 Bytes`, SHA-256: `7ccd926867a658d09e9f4f760d49f9edc792b326ddaec9a3972a19604af670fd`), `@jantt/core` `1.1.0`
+- **Bibliothek & Kern:** `ngx-jantt` `0.1.0` (`artifacts/ngx-jantt-0.1.0.tgz`, `91.999 Bytes`, entpackt `430.022 Bytes`, SHA-256: `70b9ad6e20e032eb9160f77d66173970bc310f53c308ed87d1dba8ae10cb5c25`), `@jantt/core` `1.1.0`
 - **Browser:** Playwright Chromium `v1259` (`Chrome for Testing 160.0.8195.19`)
 - **Installation des Testbrowsers:**
   ```sh
@@ -20,7 +20,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 - **`npm ls @angular/core @jantt/core ngx-jantt`:**
   - `@angular/core@22.3.3` (deduped)
   - `ngx-jantt@0.1.0` → `@jantt/core@1.1.0`
-- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Consumer-Initial-Total: `~373 kB`; Demo-Workspace: `466,19 kB` / `116,50 kB` transfer) inkl. reinem Node-Import-Nachweis für `ngx-jantt/rules` ohne `@angular/compiler`.
+- **Produktionsbuild mit `strictTemplates: true`:** Erfolgreich (`styles.css`: `0 bytes`, Consumer-Initial-Total: `398.58 kB`; Demo-Workspace: `590.38 kB` / `138.03 kB` transfer, 0 Warnungen) inkl. reinem Node-Import-Nachweis für `ngx-jantt/rules` ohne `@angular/compiler`.
 
 ## 3. Behobene Befunde aus A6 und Code-Review (alle mit Regressionstests nachgeprüft)
 
@@ -32,7 +32,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 6. **Schutz gegen nicht unterstützte Pläne & Sperren (A2/A3/A4):** `checkProject` und `LocalTestPlanStore.save` lehnen `SS`/`FF`/`SF`, `lagDays !== 0`, Arbeitszeitkalender und `defaultGapDays !== 1` mit `UNSUPPORTED_FEATURE` ab; `[canEditLocks]` ist standardmäßig `false`.
 7. **Dialog, Performance & Skripte:** Fokus-Trap, Fokus-Rückkehr und Leer-Titel-Meldung im Dialog; $O((V+E)\log V)$ Topo-Sortierung (Min-Heap) und $O(L)$ Link-Abgleich; `serve-static.mjs` entfernt, Pfad-Traversal-Schutz in `run-e2e.mjs`, direkter `npm-cli.js`/`npx-cli.js`-Aufruf ohne `shell: true` (keine DEP0190-Warnungen).
 
-## 4. Browser-Abnahmematrix (`npm run test:e2e` · 17/17 bestanden)
+## 4. Browser-Abnahmematrix (`npm run test:e2e` · 19/19 bestanden)
 
 ### Echte Nachweise in der unabhängigen Consumer-App (`e2e/consumer.spec.ts`)
 
@@ -44,7 +44,7 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 | 4 | Ungültige Dialog-Eingaben: Zyklus (`CYCLE_DETECTED`), Fristüberschreitung (`PROJECT_END_EXCEEDED`), gesperrter Nachfolger (`LOCKED_TASK_CONFLICT`), Host-Regel (`CUSTOM_RULE_REJECTED`) — kein `planChange` | Bestanden |
 | 5 | 6×30er-Terminketten (`N30..N1` und `30..1`, normal/umgekehrt/gemischt → alle `2027-01-29`) sowie Projektgrenzen (`2027-02-19` ok, `2026-12-03` abgelehnt) | Bestanden |
 | 6 | 10 Ansichtswechsel → Klick & Tastatur `Enter` öffnen je genau 1 Dialog; Host-Dialog lässt internen Dialog geschlossen; `readOnly` (Details lesbar, kein Speichern) und `saving` sperren Schreibzugriffe | Bestanden |
-| 7 | **Lastmessung:** 500 Aufgaben und 750 gültige Verknüpfungen bis zum ersten bedienbaren Diagramm | **Bestanden (`~350 ms`)** |
+| 7 | **Lastmessung:** 500 Aufgaben und 750 gültige Verknüpfungen bis zum ersten bedienbaren Diagramm | **Bestanden (`587 ms`)** |
 | 8 | **Link per Maus ziehen** (`.jantt-link-port-right` → Zielbalken) und **per Klick auf SVG-Linie entfernen** unter Erhalt von `L1`/`L2` | Bestanden |
 | 9 | **Ablehnung direkt beim Ziehen im Diagramm:** Fristüberschreitung (`PROJECT_END_EXCEEDED`) und Schieben in gesperrten Nachfolger (`LOCKED_TASK_CONFLICT`) — kein `planChange`, Rücksprung auf bestätigten Stand | Bestanden |
 | 10 | **Sperrschutz & Dialog-Zugänglichkeit:** Balken-Schloss verborgen und Dialog-Checkbox gesperrt bei `canEditLocks=false`, Fehlermeldung bei leerem Titel, Fokus-Rückkehr zum Balken nach `Escape` | Bestanden |
@@ -60,6 +60,8 @@ Die frische Standalone-Anwendung wurde außerhalb des Repositorys unter `%TEMP%\
 | D4 | Swiss-Light Workspace: Ansichten (Kanban, Aufgaben, Analytics, Notizen), JSON-Editor, Theme & Undo | Bestanden (simuliert) |
 | D5 | Großprojekt Lastenseilbahn Anden (1 Jahr, 36 Aufgaben, 57 Links) in Timeline & Analytics | Bestanden (simuliert) |
 | D6 | Regressionen: Theme-`<select>`, Kanban-Dropdowns & Fortschritt-Reset, Timeline-Zoom-Erhalt, Monte-Carlo-Reset & Histogramm-Wahrscheinlichkeit, `?plan=`-URL-Sync, JSON-ID-Schutz | Bestanden (simuliert) |
+| D7 | Playground-Parität: Canvas + Radar, Kanban-11 & Sortierung, Cards & Leveling, Advanced PM, Notizen & `Ctrl+K` | Bestanden (simuliert) |
+| D8 | Geteilter `#data=`-Link öffnet im Lesemodus mit Abhängigkeiten (`path.jantt-dep-path`, Revision 0), ohne den lokalen Speicher (Revision 2) zu überschreiben | Bestanden (simuliert) |
 
 ## 5. Hinweis zu den Ausgangstests & offenen Punkten
 

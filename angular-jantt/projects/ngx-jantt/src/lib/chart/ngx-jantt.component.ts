@@ -15,6 +15,11 @@ import {
 } from '@angular/core';
 import { getTheme, type JanttData } from '@jantt/core';
 import { toJantt } from '../adapter/project-adapter';
+import {
+  resolveJanttLabels,
+  type JanttLocale,
+  type NgxJanttLabels
+} from '../i18n/messages';
 import { inspectPlanSupport } from '../rules/schedule-rules';
 import { JanttChartBridge } from './jantt-chart-bridge';
 import {
@@ -37,6 +42,7 @@ interface ActiveDialogState {
   mode: 'create' | 'edit';
   task: ProjectTask;
   predecessorIds: string[];
+  externalDeleted?: boolean;
 }
 
 @Component({
@@ -55,18 +61,18 @@ interface ActiveDialogState {
           </h2>
           @if (plan().meta.end) {
             <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-meta-end">
-              Projektende: {{ plan().meta.end }}
+              {{ resolvedLabels().projectEnd }}: {{ plan().meta.end }}
             </span>
           }
           <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-task-count">
-            {{ plan().tasks.length }} Aufgaben
+            {{ plan().tasks.length }} {{ resolvedLabels().tasksCount }}
           </span>
           @if (effectiveReadOnly()) {
             <span
               class="ngx-jantt-status-badge ngx-jantt-status-readonly"
               data-testid="ngx-jantt-readonly-badge"
             >
-              Nur Lesen
+              {{ resolvedLabels().readOnly }}
             </span>
           }
           @if (saving()) {
@@ -74,7 +80,7 @@ interface ActiveDialogState {
               class="ngx-jantt-status-badge ngx-jantt-status-saving"
               data-testid="ngx-jantt-saving-badge"
             >
-              Speichert…
+              {{ resolvedLabels().saving }}
             </span>
           }
         </div>
@@ -88,7 +94,7 @@ interface ActiveDialogState {
               [disabled]="effectiveReadOnly()"
               (click)="openCreateDialog()"
             >
-              + Neue Aufgabe
+              {{ resolvedLabels().addTask }}
             </button>
           }
         </div>
@@ -101,7 +107,7 @@ interface ActiveDialogState {
           data-testid="ngx-jantt-unsupported-banner"
         >
           <div>
-            <strong>Automatischer Lesemodus:</strong>
+            <strong>{{ resolvedLabels().autoReadOnlyPrefix }}</strong>
             {{ supportStatus().readOnlyReasons.join(' ') }}
           </div>
         </div>
@@ -117,7 +123,7 @@ interface ActiveDialogState {
           <button
             type="button"
             class="ngx-jantt-banner-dismiss"
-            aria-label="Fehlermeldung schließen"
+            [attr.aria-label]="resolvedLabels().dismissError"
             (click)="errorBanner.set(null)"
           >
             ✕
@@ -143,6 +149,10 @@ interface ActiveDialogState {
           [readOnly]="effectiveReadOnly()"
           [canEditLocks]="canEditLocks()"
           [errorMessage]="dialogError()"
+          [categoryColor]="taskCategoryColor(dlg.task)"
+          [externalDeleted]="!!dlg.externalDeleted"
+          [labels]="resolvedLabels()"
+          (dirtyChange)="dialogDirty = $event"
           (saved)="handleDialogSave($event)"
           (cancelled)="closeDialog()"
         />
@@ -159,12 +169,19 @@ export class NgxJanttComponent implements OnDestroy {
   readonly theme = input<string>('swiss-light');
   readonly rule = input<PlanRule | undefined>(undefined);
   readonly autoCascade = input<boolean>(true);
+  readonly locale = input<JanttLocale>('de');
+  readonly labels = input<Partial<NgxJanttLabels> | undefined>(undefined);
 
   readonly planChange = output<ProjectPlan>();
   readonly taskSelected = output<ProjectTask>();
   readonly failed = output<JanttFailureEvent>();
 
-  protected readonly supportStatus = computed(() => inspectPlanSupport(this.plan()));
+  protected readonly resolvedLabels = computed(() =>
+    resolveJanttLabels(this.locale(), this.labels())
+  );
+  protected readonly supportStatus = computed(() =>
+    inspectPlanSupport(this.plan(), this.locale())
+  );
   protected readonly effectiveReadOnly = computed(
     () => this.readOnly() || this.saving() || !this.supportStatus().supported
   );
@@ -172,6 +189,7 @@ export class NgxJanttComponent implements OnDestroy {
   protected readonly errorBanner = signal<string | null>(null);
   protected readonly dialogError = signal<string | null>(null);
   protected readonly activeDialog = signal<ActiveDialogState | null>(null);
+  protected dialogDirty = false;
 
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly autoCascadeDisabledByDrift = signal(false);
@@ -184,6 +202,8 @@ export class NgxJanttComponent implements OnDestroy {
   private isBrowserReady = false;
   private lastPlanId: string | null = null;
   private lastPlanRef: ProjectPlan | null = null;
+  private pendingCommitPlan: ProjectPlan | null = null;
+  private pendingCommitBase: ProjectPlan | null = null;
   private focusReturnTarget: HTMLElement | null = null;
   private focusReturnTaskId: string | null = null;
 
@@ -197,6 +217,7 @@ export class NgxJanttComponent implements OnDestroy {
     effect(() => {
       const currentPlan = this.plan();
       const ro = this.effectiveReadOnly();
+      const isSaving = this.saving();
       const cascade = this.effectiveAutoCascade();
       const editLocks = this.canEditLocks();
       const activeTheme = this.theme();
@@ -205,20 +226,36 @@ export class NgxJanttComponent implements OnDestroy {
 
       if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
         this.activeDialog.set(null);
+        this.dialogDirty = false;
         this.dialogError.set(null);
         this.errorBanner.set(null);
         this.autoCascadeDisabledByDrift.set(false);
+        this.pendingCommitPlan = null;
+        this.pendingCommitBase = null;
         this.focusReturnTarget = null;
         this.focusReturnTaskId = null;
       } else if (this.lastPlanRef !== null && this.lastPlanRef !== currentPlan) {
         this.reconcileOpenDialogWithPlan(currentPlan);
       }
 
+      let chartPlan = currentPlan;
+      if (this.pendingCommitPlan !== null) {
+        if (currentPlan !== this.pendingCommitBase) {
+          this.pendingCommitPlan = null;
+          this.pendingCommitBase = null;
+        } else if (isSaving) {
+          chartPlan = this.pendingCommitPlan;
+        } else {
+          this.pendingCommitPlan = null;
+          this.pendingCommitBase = null;
+        }
+      }
+
       this.lastPlanId = currentPlan.id;
       this.lastPlanRef = currentPlan;
 
       if (this.isBrowserReady && this.bridge) {
-        this.bridge.update(toJantt(currentPlan), {
+        this.bridge.update(toJantt(chartPlan), {
           readOnly: ro,
           autoCascade: cascade,
           canEditLocks: editLocks,
@@ -242,6 +279,12 @@ export class NgxJanttComponent implements OnDestroy {
     return this.plan().tasks.filter((t) => t.id !== excludeTaskId);
   }
 
+  protected taskCategoryColor(task: ProjectTask): string | undefined {
+    const catKey = task.category;
+    if (!catKey) return undefined;
+    return this.plan().categories?.[catKey]?.color;
+  }
+
   protected openCreateDialog(): void {
     if (this.effectiveReadOnly() || !this.useBuiltInDialog()) {
       return;
@@ -256,19 +299,21 @@ export class NgxJanttComponent implements OnDestroy {
       title: '',
       start: defaultStart,
       end: defaultEnd,
-      category: Object.keys(current.categories ?? {})[0] || undefined,
-      color: '#2563EB'
+      category: Object.keys(current.categories ?? {})[0] || undefined
     };
+    this.dialogDirty = false;
     this.dialogError.set(null);
     this.activeDialog.set({
       mode: 'create',
       task: newTask,
-      predecessorIds: []
+      predecessorIds: [],
+      externalDeleted: false
     });
   }
 
   protected closeDialog(): void {
     this.activeDialog.set(null);
+    this.dialogDirty = false;
     this.dialogError.set(null);
     this.restoreFocusOrigin();
   }
@@ -277,19 +322,20 @@ export class NgxJanttComponent implements OnDestroy {
     if (this.effectiveReadOnly()) {
       this.emitFailure({
         code: 'UNSUPPORTED_FEATURE',
-        message: 'Änderungen sind im Lesemodus oder während des Speicherns gesperrt.'
+        message: this.resolvedLabels().readOnlyWriteBlocked
       });
       return;
     }
 
     const confirmed = this.plan();
     const outcome = processDialogSave(event, confirmed, this.rule(), {
-      allowLockChanges: this.canEditLocks()
+      allowLockChanges: this.canEditLocks(),
+      locale: this.locale()
     });
     if (!outcome.ok) {
       const failure = outcome.failure ?? {
         code: 'DEPENDENCY_VIOLATED',
-        message: 'Änderung abgelehnt.'
+        message: this.resolvedLabels().chartChangeRejected
       };
       this.dialogError.set(failure.message);
       this.emitFailure(failure);
@@ -299,6 +345,7 @@ export class NgxJanttComponent implements OnDestroy {
 
     this.errorBanner.set(null);
     this.dialogError.set(null);
+    this.dialogDirty = false;
     this.activeDialog.set(null);
 
     if (outcome.changed && outcome.plan) {
@@ -324,17 +371,31 @@ export class NgxJanttComponent implements OnDestroy {
     if (!open || open.mode !== 'edit') return;
     const latestTask = nextPlan.tasks.find((t) => t.id === open.task.id);
     if (!latestTask) {
-      this.activeDialog.set(null);
-      this.dialogError.set(null);
+      if (!this.dialogDirty) {
+        this.activeDialog.set(null);
+        this.dialogDirty = false;
+        this.dialogError.set(null);
+      } else if (!open.externalDeleted) {
+        this.activeDialog.set({
+          ...open,
+          externalDeleted: true
+        });
+      }
       return;
     }
     const latestPreds = nextPlan.links
       .filter((l) => l.target === latestTask.id)
       .map((l) => l.source);
+    const prevSig = JSON.stringify({ task: open.task, preds: open.predecessorIds });
+    const nextSig = JSON.stringify({ task: latestTask, preds: latestPreds });
+    if (prevSig === nextSig && !open.externalDeleted) {
+      return;
+    }
     this.activeDialog.set({
       mode: 'edit',
       task: structuredClone(latestTask),
-      predecessorIds: latestPreds
+      predecessorIds: latestPreds,
+      externalDeleted: false
     });
   }
 
@@ -413,11 +474,13 @@ export class NgxJanttComponent implements OnDestroy {
       .filter((l) => l.target === task.id)
       .map((l) => l.source);
 
+    this.dialogDirty = false;
     this.dialogError.set(null);
     this.activeDialog.set({
       mode: 'edit',
       task: structuredClone(task),
-      predecessorIds: predIds
+      predecessorIds: predIds,
+      externalDeleted: false
     });
   }
 
@@ -429,7 +492,8 @@ export class NgxJanttComponent implements OnDestroy {
 
     const confirmed = this.plan();
     const outcome = processChartCommit(draft, confirmed, this.rule(), {
-      allowLockChanges: this.canEditLocks()
+      allowLockChanges: this.canEditLocks(),
+      locale: this.locale()
     });
 
     if (outcome.previewDrifted) {
@@ -439,7 +503,7 @@ export class NgxJanttComponent implements OnDestroy {
     if (!outcome.ok) {
       const failure = outcome.failure ?? {
         code: 'DEPENDENCY_VIOLATED',
-        message: 'Änderung am Diagramm abgelehnt.'
+        message: this.resolvedLabels().chartChangeRejected
       };
       this.emitFailure(failure);
       this.resyncConfirmedChart();
@@ -448,11 +512,16 @@ export class NgxJanttComponent implements OnDestroy {
 
     this.errorBanner.set(null);
     if (outcome.changed && outcome.plan) {
-      // Emit once; the reactive effect performs a single bridge.update when host updates [plan].
-      // If host ignores or rejects the draft, restore the confirmed chart on the next microtask.
-      this.planChange.emit(outcome.plan);
+      // Keep the validated draft visible during async saves so the bar does not snap back.
+      // If the host ignores the draft (without entering saving mode), restore on the next microtask.
+      const pendingPlan = outcome.plan;
+      this.pendingCommitPlan = pendingPlan;
+      this.pendingCommitBase = confirmed;
+      this.planChange.emit(pendingPlan);
       queueMicrotask(() => {
-        if (this.plan() === confirmed) {
+        if (this.pendingCommitPlan === pendingPlan && this.plan() === confirmed && !this.saving()) {
+          this.pendingCommitPlan = null;
+          this.pendingCommitBase = null;
           this.resyncConfirmedChart();
         }
       });

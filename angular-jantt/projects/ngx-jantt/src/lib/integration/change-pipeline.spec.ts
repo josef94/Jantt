@@ -103,4 +103,34 @@ describe('change-pipeline (A5)', () => {
     expect(outcome.plan?.links.find((l) => l.source === 'B' && l.target === 'C')?.id).toBe('L2');
     expect(outcome.plan?.links.find((l) => l.source === 'A' && l.target === 'C')?.id).toBe('L3');
   });
+
+  it('ersetzt die Aufgabe vollständig beim Dialog-Speichern, sodass geleerte Felder entfernt werden', () => {
+    const confirmed: ProjectPlan = structuredClone(DEMO_MONTAGE_PLAN);
+    confirmed.tasks[0] = {
+      ...confirmed.tasks[0],
+      assignee: 'Team Montage',
+      estimatedCost: 5000,
+      fields: { customTag: 'keep-me' }
+    };
+
+    const editedTask = structuredClone(confirmed.tasks[0]);
+    delete editedTask.assignee;
+    delete editedTask['estimatedCost'];
+
+    const outcome = processDialogSave(
+      {
+        mode: 'edit',
+        task: editedTask,
+        predecessorIds: []
+      },
+      confirmed
+    );
+
+    expect(outcome.ok).toBe(true);
+    expect(outcome.changed).toBe(true);
+    const saved = outcome.plan?.tasks.find((t) => t.id === 'A')!;
+    expect('assignee' in saved).toBe(false);
+    expect('estimatedCost' in saved).toBe(false);
+    expect(saved.fields?.['customTag']).toBe('keep-me');
+  });
 });

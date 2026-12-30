@@ -18,6 +18,7 @@ import {
 } from '@jantt/core';
 import {
   NgxJanttComponent,
+  fromJantt,
   inspectPlanSupport,
   toJantt,
   type JanttFailureEvent,
@@ -130,9 +131,11 @@ export class App implements OnInit, OnDestroy {
   private readonly store = new LocalTestPlanStore(createAllDemoPlans);
   private readonly controller = new PlanStateController(this.store);
   readonly state = signal<PlanStateSnapshot>(this.controller.getState());
+  readonly sharedSnapshotPlan = signal<ProjectPlan | null>(null);
 
-  readonly activePlan = computed(() => this.state().confirmedPlan);
+  readonly activePlan = computed(() => this.sharedSnapshotPlan() ?? this.state().confirmedPlan);
   readonly effectiveReadOnly = computed(() => {
+    if (this.sharedSnapshotPlan() !== null) return true;
     const plan = this.activePlan();
     if (!plan) return true;
     return this.manualReadOnly() || this.state().saving || !inspectPlanSupport(plan).supported;
@@ -389,6 +392,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   async selectPlan(id: string): Promise<void> {
+    this.clearShareSnapshotHash();
     this.selectedPlanId.set(id);
     this.lastFailure.set(null);
     this.interopNotice.set(null);
@@ -405,6 +409,9 @@ export class App implements OnInit, OnDestroy {
   }
 
   async onPlanChange(draft: ProjectPlan, recordUndo = true): Promise<boolean> {
+    if (this.sharedSnapshotPlan() !== null) {
+      return false;
+    }
     const prev = this.activePlan();
     this.lastFailure.set(null);
     this.interopNotice.set(null);
@@ -499,6 +506,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   async resetDemoData(): Promise<void> {
+    this.clearShareSnapshotHash();
     this.store.resetDemo();
     this.faultMode.set('normal');
     this.lastFailure.set(null);
@@ -509,35 +517,53 @@ export class App implements OnInit, OnDestroy {
     await this.controller.loadPlan(this.selectedPlanId());
   }
 
+  private clearShareSnapshotHash(): void {
+    const hadSnapshot = this.sharedSnapshotPlan() !== null;
+    this.sharedSnapshotPlan.set(null);
+    if (hadSnapshot) {
+      this.manualReadOnly.set(false);
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hash.startsWith('#data=') &&
+      window.history?.replaceState
+    ) {
+      try {
+        const url = new URL(window.location.href);
+        url.hash = '';
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // Ignore in restricted environments
+      }
+    }
+  }
+
   private async loadInitialPlan(planId: string): Promise<void> {
-    await this.selectPlan(planId);
+    this.selectedPlanId.set(planId);
+    this.lastFailure.set(null);
+    this.interopNotice.set(null);
+    this.undoStack.set([]);
+    this.redoStack.set([]);
+    this.filterService.resetAll();
+    await this.controller.loadPlan(planId);
     if (typeof window !== 'undefined' && window.location.hash.startsWith('#data=')) {
       try {
         const encoded = window.location.hash.slice('#data='.length);
         const decoded = decompressPlanFromUrlPayload(encoded);
-        if (decoded && Array.isArray(decoded.tasks) && this.activePlan()) {
-          const base = this.activePlan()!;
-          const imported: ProjectPlan = {
-            ...base,
-            meta: {
-              ...base.meta,
-              title: decoded.meta?.title || base.meta.title
-            },
-            tasks: decoded.tasks.map((t) => ({
-              id: t.id,
-              title: t.label || t.id,
-              start: t.start,
-              end: t.end,
-              category: t.category ?? undefined,
-              color: typeof t['color'] === 'string' ? t['color'] : undefined,
-              status: t.status ?? 'not-started',
-              progress: t.progress ?? 0,
-              assignee: typeof t.assignee === 'string' ? t.assignee : undefined
-            }))
+        if (decoded && Array.isArray(decoded.tasks)) {
+          const skeleton: ProjectPlan = {
+            id: 'shared-snapshot',
+            revision: 0,
+            meta: { ...(decoded.meta ?? {}) },
+            categories: decoded.categories ? structuredClone(decoded.categories) : {},
+            tasks: [],
+            links: []
           };
-          this.manualReadOnly.set(true);
-          this.interopNotice.set('Geteilter URL-Schnappschuss (#data=) im Lesemodus geladen.');
-          await this.onPlanChange(imported, false);
+          const snapshot = fromJantt(decoded, skeleton);
+          this.sharedSnapshotPlan.set(snapshot);
+          this.interopNotice.set(
+            'Geteilter URL-Schnappschuss (#data=) im Lesemodus angezeigt – lokaler Speicher bleibt unverändert.'
+          );
         }
       } catch {
         // Ignore malformed share hash

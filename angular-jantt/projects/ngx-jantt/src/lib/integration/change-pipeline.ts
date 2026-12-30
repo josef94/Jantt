@@ -4,7 +4,8 @@ import {
   defaultCreateLinkId,
   fromJantt
 } from '../adapter/project-adapter';
-import { checkProject } from '../rules/schedule-rules';
+import { checkProject, getRuleMessages } from '../rules/schedule-rules';
+import type { JanttLocale } from '../i18n/messages';
 import type {
   CreateLinkIdFn,
   JanttFailureEvent,
@@ -26,6 +27,7 @@ export interface PipelineOutcome {
 export interface PipelineOptions {
   allowLockChanges?: boolean;
   createLinkId?: CreateLinkIdFn;
+  locale?: JanttLocale;
 }
 
 export function createNextTaskId(tasks: readonly ProjectTask[]): string {
@@ -76,6 +78,8 @@ export function processChartCommit(
 ): PipelineOutcome {
   const createLinkId = options?.createLinkId ?? defaultCreateLinkId;
   const allowLockChanges = options?.allowLockChanges ?? false;
+  const locale: JanttLocale = options?.locale ?? 'de';
+  const msg = getRuleMessages(locale);
 
   let candidate: ProjectPlan;
   try {
@@ -104,7 +108,8 @@ export function processChartCommit(
   const check = checkProject(candidate, confirmed, rule, {
     autoResolve: true,
     rejectUnsupported: true,
-    allowLockChanges
+    allowLockChanges,
+    locale
   });
   const previewDrifted = check.ok && datesDiffer(candidate, check.plan);
 
@@ -114,7 +119,7 @@ export function processChartCommit(
       previewDrifted,
       failure: {
         code: check.code ?? 'DEPENDENCY_VIOLATED',
-        message: check.reason ?? 'Ungültige Änderung am Projektplan.',
+        message: check.reason ?? msg.invalidPlanChange,
         taskIds: check.affectedTaskIds,
         linkIds: check.affectedLinkIds
       }
@@ -141,6 +146,8 @@ export function processDialogSave(
 ): PipelineOutcome {
   const createLinkId = options?.createLinkId ?? defaultCreateLinkId;
   const allowLockChanges = options?.allowLockChanges ?? false;
+  const locale: JanttLocale = options?.locale ?? 'de';
+  const msg = getRuleMessages(locale);
 
   const draft = structuredClone(confirmed);
   const taskId = event.task.id;
@@ -154,15 +161,12 @@ export function processDialogSave(
         ok: false,
         failure: {
           code: 'AMBIGUOUS_MAPPING',
-          message: `Aufgabe "${taskId}" existiert im bestätigten Plan nicht mehr.`,
+          message: msg.taskMissingInConfirmed(taskId),
           taskIds: [taskId]
         }
       };
     }
-    draft.tasks[idx] = {
-      ...draft.tasks[idx],
-      ...structuredClone(event.task)
-    };
+    draft.tasks[idx] = structuredClone(event.task);
   }
 
   // Reconcile predecessors for taskId while keeping all other links and existing IDs untouched
@@ -202,14 +206,15 @@ export function processDialogSave(
   const check = checkProject(draft, confirmed, rule, {
     autoResolve: true,
     rejectUnsupported: true,
-    allowLockChanges
+    allowLockChanges,
+    locale
   });
   if (!check.ok) {
     return {
       ok: false,
       failure: {
         code: check.code ?? 'DEPENDENCY_VIOLATED',
-        message: check.reason ?? 'Ungültige Änderung im Dialog.',
+        message: check.reason ?? msg.invalidDialogChange,
         taskIds: check.affectedTaskIds,
         linkIds: check.affectedLinkIds
       }

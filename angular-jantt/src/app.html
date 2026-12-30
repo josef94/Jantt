@@ -221,12 +221,16 @@
     <main class="ws-workspace-main">
       @if (showJsonPane()) {
         <div class="ws-json-pane-wrap" [style.width.px]="jsonPaneWidth()">
-          <app-json-editor-pane
-            [plan]="currentPlan"
-            [readOnly]="effectiveReadOnly()"
-            (planApply)="onPlanChange($event)"
-            (collapseRequest)="showJsonPane.set(false)"
-          />
+          @defer (on immediate) {
+            <app-json-editor-pane
+              [plan]="currentPlan"
+              [readOnly]="effectiveReadOnly()"
+              (planApply)="onPlanChange($event)"
+              (collapseRequest)="showJsonPane.set(false)"
+            />
+          } @placeholder {
+            <p class="ws-muted" style="padding: 16px;">JSON-Editor wird geladen…</p>
+          }
         </div>
         <div
           class="ws-splitter"
@@ -581,7 +585,7 @@
             <ngx-jantt
               #janttComp
               [plan]="currentPlan"
-              [readOnly]="manualReadOnly()"
+              [readOnly]="manualReadOnly() || sharedSnapshotPlan() !== null"
               [saving]="state().saving"
               [theme]="activeTheme()"
               (planChange)="onPlanChange($event)"
@@ -673,25 +677,31 @@
 
     <!-- Command Palette (Ctrl+K) -->
     @if (showCommandPalette()) {
-      <app-command-palette
-        [plan]="currentPlan"
-        [extraCommands]="paletteCommands()"
-        (selectTask)="openTaskFromWorkspace($event)"
-        (closed)="showCommandPalette.set(false)"
-      />
+      @defer (on immediate) {
+        <app-command-palette
+          [plan]="currentPlan"
+          [extraCommands]="paletteCommands()"
+          (selectTask)="openTaskFromWorkspace($event)"
+          (closed)="showCommandPalette.set(false)"
+        />
+      }
     }
 
     <!-- Share & Snapshot Modal -->
     @if (showShareModal()) {
-      <app-share-modal
-        [plan]="currentPlan"
-        (closed)="showShareModal.set(false)"
-      />
+      @defer (on immediate) {
+        <app-share-modal
+          [plan]="currentPlan"
+          (closed)="showShareModal.set(false)"
+        />
+      }
     }
 
     <!-- Keyboard Shortcuts Modal -->
     @if (showShortcutsModal()) {
-      <app-shortcuts-modal (closed)="showShortcutsModal.set(false)" />
+      @defer (on immediate) {
+        <app-shortcuts-modal (closed)="showShortcutsModal.set(false)" />
+      }
     }
 
     <!-- Quick Add Task Slide-Over Drawer (for Kanban/Tasks/Canvas/Analytics) -->

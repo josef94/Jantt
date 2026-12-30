@@ -1,5 +1,6 @@
 import { resolveSchedule } from '@jantt/core';
 import type { Task } from '@jantt/core';
+import type { JanttLocale } from '../i18n/messages';
 import type {
   PlanCheckOptions,
   PlanCheckResult,
@@ -12,7 +13,136 @@ import type {
   ProjectTask
 } from '../contracts/project-plan';
 
+export interface RuleMessages {
+  unsupportedCalendar: string;
+  unsupportedDefaultGap: (gap: unknown) => string;
+  unsupportedTaskCalendar: (taskLabel: string) => string;
+  unsupportedLinkType: (type: string, linkId: string, source: string, target: string) => string;
+  unsupportedLinkLag: (lagDays: number, linkId: string) => string;
+  unsupportedMetaTimestamp: (field: string, value: string) => string;
+  unsupportedTaskTimestamp: (taskLabel: string, field: string, value: string) => string;
+  invalidTaskId: string;
+  duplicateTaskId: (taskId: string) => string;
+  invalidTaskDate: (taskLabel: string, start: string, end: string) => string;
+  invalidDateRange: (taskLabel: string, start: string, end: string) => string;
+  invalidMetaEnd: (value: string) => string;
+  duplicateOrMissingLinkId: (linkId: string) => string;
+  selfDependency: (taskId: string) => string;
+  missingPredecessor: (source: string, target: string) => string;
+  missingLinkTarget: (target: string, linkId: string) => string;
+  lockFlagChangeDenied: (taskLabel: string) => string;
+  lockedTaskDateModified: (taskLabel: string, start: string, end: string) => string;
+  lockedTaskDeleted: (taskLabel: string) => string;
+  cycleDetected: (cycleLabels: string) => string;
+  lockedTaskConflict: (succLabel: string, succStart: string, predLabel: string, predEnd: string) => string;
+  dependencyViolated: (succLabel: string, succStart: string, predLabel: string, predEnd: string) => string;
+  projectEndExceeded: (taskLabel: string, taskEnd: string, metaEnd: string) => string;
+  invalidPlanChange: string;
+  invalidDialogChange: string;
+  taskMissingInConfirmed: (taskId: string) => string;
+}
+
+const RULE_MESSAGES_DE: RuleMessages = {
+  unsupportedCalendar:
+    'Abweichender Arbeitszeitkalender wird im Piloten nur im Lesemodus angezeigt.',
+  unsupportedDefaultGap: (gap) =>
+    `Abweichender Standardabstand (defaultGapDays = ${String(gap)}) wird im Piloten nur im Lesemodus unterstützt.`,
+  unsupportedTaskCalendar: (taskLabel) =>
+    `Aufgabe "${taskLabel}" nutzt einen eigenen Arbeitszeitkalender (nur Lesemodus).`,
+  unsupportedLinkType: (type, linkId, source, target) =>
+    `Beziehungstyp "${type}" in Link "${linkId}" (${source} → ${target}) wird im Piloten nur im Lesemodus unterstützt.`,
+  unsupportedLinkLag: (lagDays, linkId) =>
+    `Individueller Zeitversatz (${lagDays} Tage) in Link "${linkId}" wird im Piloten nur im Lesemodus unterstützt.`,
+  unsupportedMetaTimestamp: (field, value) =>
+    `Zeitangabe mit Uhrzeit in ${field} ("${value}") wird nur im Lesemodus angezeigt.`,
+  unsupportedTaskTimestamp: (taskLabel, field, value) =>
+    `Aufgabe "${taskLabel}" enthält eine Uhrzeit in ${field} ("${value}") und wird nur im Lesemodus angezeigt.`,
+  invalidTaskId: 'Aufgabe ohne gültige ID gefunden.',
+  duplicateTaskId: (taskId) => `Doppelte Aufgaben-ID "${taskId}".`,
+  invalidTaskDate: (taskLabel, start, end) =>
+    `Ungültiges Datum bei Aufgabe "${taskLabel}" (${start} bis ${end}).`,
+  invalidDateRange: (taskLabel, start, end) =>
+    `Enddatum (${end}) liegt vor Startdatum (${start}) bei Aufgabe "${taskLabel}".`,
+  invalidMetaEnd: (value) => `Ungültiges Projektenddatum in meta.end: "${value}".`,
+  duplicateOrMissingLinkId: (linkId) => `Doppelte oder fehlende Link-ID "${linkId}".`,
+  selfDependency: (taskId) => `Aufgabe "${taskId}" darf nicht von sich selbst abhängen.`,
+  missingPredecessor: (source, target) =>
+    `Unbekannter Vorgänger "${source}" für Aufgabe "${target}".`,
+  missingLinkTarget: (target, linkId) =>
+    `Unbekannter Nachfolger "${target}" in Link "${linkId}".`,
+  lockFlagChangeDenied: (taskLabel) =>
+    `Sperrstatus der Aufgabe "${taskLabel}" darf ohne Berechtigung nicht geändert werden.`,
+  lockedTaskDateModified: (taskLabel, start, end) =>
+    `Gesperrte Aufgabe "${taskLabel}" darf zeitlich nicht verändert werden (${start}–${end}).`,
+  lockedTaskDeleted: (taskLabel) =>
+    `Gesperrte Aufgabe "${taskLabel}" darf nicht gelöscht werden.`,
+  cycleDetected: (cycleLabels) => `Zyklische Abhängigkeit erkannt (${cycleLabels}).`,
+  lockedTaskConflict: (succLabel, succStart, predLabel, predEnd) =>
+    `Gesperrter Nachfolger "${succLabel}" (${succStart}) kann nicht nach "${predLabel}" (Ende ${predEnd}) verschoben werden.`,
+  dependencyViolated: (succLabel, succStart, predLabel, predEnd) =>
+    `Abhängigkeit verletzt: "${succLabel}" (${succStart}) beginnt nicht nach "${predLabel}" (${predEnd}).`,
+  projectEndExceeded: (taskLabel, taskEnd, metaEnd) =>
+    `Aufgabe "${taskLabel}" endet am ${taskEnd} und überschreitet das Projektende ${metaEnd}.`,
+  invalidPlanChange: 'Ungültige Änderung am Projektplan.',
+  invalidDialogChange: 'Ungültige Änderung im Dialog.',
+  taskMissingInConfirmed: (taskId) =>
+    `Aufgabe "${taskId}" existiert im bestätigten Plan nicht mehr.`
+};
+
+const RULE_MESSAGES_EN: RuleMessages = {
+  unsupportedCalendar:
+    'Custom working-time calendars are displayed in read-only mode in the pilot.',
+  unsupportedDefaultGap: (gap) =>
+    `Custom default gap (defaultGapDays = ${String(gap)}) is only supported in read-only mode.`,
+  unsupportedTaskCalendar: (taskLabel) =>
+    `Task "${taskLabel}" uses a custom working-time calendar (read-only mode).`,
+  unsupportedLinkType: (type, linkId, source, target) =>
+    `Link type "${type}" on link "${linkId}" (${source} → ${target}) is only supported in read-only mode.`,
+  unsupportedLinkLag: (lagDays, linkId) =>
+    `Custom lag (${lagDays} days) on link "${linkId}" is only supported in read-only mode.`,
+  unsupportedMetaTimestamp: (field, value) =>
+    `Timestamp with time of day in ${field} ("${value}") is displayed in read-only mode.`,
+  unsupportedTaskTimestamp: (taskLabel, field, value) =>
+    `Task "${taskLabel}" contains a time of day in ${field} ("${value}") and is displayed in read-only mode.`,
+  invalidTaskId: 'Found a task without a valid ID.',
+  duplicateTaskId: (taskId) => `Duplicate task ID "${taskId}".`,
+  invalidTaskDate: (taskLabel, start, end) =>
+    `Invalid date on task "${taskLabel}" (${start} to ${end}).`,
+  invalidDateRange: (taskLabel, start, end) =>
+    `End date (${end}) is before start date (${start}) on task "${taskLabel}".`,
+  invalidMetaEnd: (value) => `Invalid project end date in meta.end: "${value}".`,
+  duplicateOrMissingLinkId: (linkId) => `Duplicate or missing link ID "${linkId}".`,
+  selfDependency: (taskId) => `Task "${taskId}" cannot depend on itself.`,
+  missingPredecessor: (source, target) =>
+    `Unknown predecessor "${source}" for task "${target}".`,
+  missingLinkTarget: (target, linkId) =>
+    `Unknown successor "${target}" in link "${linkId}".`,
+  lockFlagChangeDenied: (taskLabel) =>
+    `Lock status of task "${taskLabel}" cannot be changed without permission.`,
+  lockedTaskDateModified: (taskLabel, start, end) =>
+    `Locked task "${taskLabel}" dates cannot be modified (${start}–${end}).`,
+  lockedTaskDeleted: (taskLabel) =>
+    `Locked task "${taskLabel}" cannot be deleted.`,
+  cycleDetected: (cycleLabels) => `Circular dependency detected (${cycleLabels}).`,
+  lockedTaskConflict: (succLabel, succStart, predLabel, predEnd) =>
+    `Locked successor "${succLabel}" (${succStart}) cannot be shifted after "${predLabel}" (ends ${predEnd}).`,
+  dependencyViolated: (succLabel, succStart, predLabel, predEnd) =>
+    `Dependency violated: "${succLabel}" (${succStart}) does not start after "${predLabel}" (${predEnd}).`,
+  projectEndExceeded: (taskLabel, taskEnd, metaEnd) =>
+    `Task "${taskLabel}" ends on ${taskEnd} and exceeds project end ${metaEnd}.`,
+  invalidPlanChange: 'Invalid change to project plan.',
+  invalidDialogChange: 'Invalid change in task dialog.',
+  taskMissingInConfirmed: (taskId) =>
+    `Task "${taskId}" no longer exists in the confirmed plan.`
+};
+
+export function getRuleMessages(locale: JanttLocale = 'de'): RuleMessages {
+  return locale === 'en' ? RULE_MESSAGES_EN : RULE_MESSAGES_DE;
+}
+
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATETIME_RE =
+  /^(\d{4}-\d{2}-\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i;
 const MS_PER_DAY = 86_400_000;
 
 function deepClone<T>(value: T): T {
@@ -51,45 +181,67 @@ export function addCalendarDays(dateStr: string, days: number): string {
   return formatIsoEpochDay(epoch + days);
 }
 
+export function isIsoDateTimeWithTime(dateStr: unknown): boolean {
+  if (typeof dateStr !== 'string') return false;
+  const match = ISO_DATETIME_RE.exec(dateStr.trim());
+  if (!match) return false;
+  if (parseIsoEpochDay(match[1]) === null) return false;
+  const hour = Number(match[2]);
+  const minute = Number(match[3]);
+  const second = match[4] !== undefined ? Number(match[4]) : 0;
+  return hour <= 23 && minute <= 59 && second <= 59;
+}
+
 /**
  * Inspects whether a plan uses only features supported for editing in v1:
- * FS links with lagDays === 0, calendar days including weekends, and defaultGapDays === 1 (or omitted).
+ * FS links with lagDays === 0, whole calendar days (no time-of-day timestamps),
+ * calendar days including weekends, and defaultGapDays === 1 (or omitted).
  */
-export function inspectPlanSupport(plan: ProjectPlan): PlanSupportStatus {
+export function inspectPlanSupport(
+  plan: ProjectPlan,
+  locale: JanttLocale = 'de'
+): PlanSupportStatus {
+  const msg = getRuleMessages(locale);
   const reasons: string[] = [];
 
   if (plan.meta?.calendar || plan.meta?.useWorkingDays === true) {
-    reasons.push('Abweichender Arbeitszeitkalender wird im Piloten nur im Lesemodus angezeigt.');
+    reasons.push(msg.unsupportedCalendar);
   }
 
   if (
     plan.meta?.defaultGapDays !== undefined &&
     plan.meta.defaultGapDays !== 1
   ) {
-    reasons.push(
-      `Abweichender Standardabstand (defaultGapDays = ${String(plan.meta.defaultGapDays)}) wird im Piloten nur im Lesemodus unterstützt.`
-    );
+    reasons.push(msg.unsupportedDefaultGap(plan.meta.defaultGapDays));
+  }
+
+  if (isIsoDateTimeWithTime(plan.meta?.start)) {
+    reasons.push(msg.unsupportedMetaTimestamp('meta.start', String(plan.meta!.start)));
+  }
+  if (isIsoDateTimeWithTime(plan.meta?.end)) {
+    reasons.push(msg.unsupportedMetaTimestamp('meta.end', String(plan.meta!.end)));
   }
 
   for (const task of plan.tasks ?? []) {
+    const taskLabel = task.title || task.id;
     if (task['calendar'] || task['calendarId']) {
-      reasons.push(
-        `Aufgabe "${task.title || task.id}" nutzt einen eigenen Arbeitszeitkalender (nur Lesemodus).`
-      );
+      reasons.push(msg.unsupportedTaskCalendar(taskLabel));
+    }
+    if (isIsoDateTimeWithTime(task.start)) {
+      reasons.push(msg.unsupportedTaskTimestamp(taskLabel, 'start', task.start));
+    }
+    if (isIsoDateTimeWithTime(task.end)) {
+      reasons.push(msg.unsupportedTaskTimestamp(taskLabel, 'end', task.end));
     }
   }
 
   for (const link of plan.links ?? []) {
     const type = (link.type || 'FS').toUpperCase();
     if (type !== 'FS') {
-      reasons.push(
-        `Beziehungstyp "${type}" in Link "${link.id}" (${link.source} → ${link.target}) wird im Piloten nur im Lesemodus unterstützt.`
-      );
+      reasons.push(msg.unsupportedLinkType(type, link.id, link.source, link.target));
     }
     if ((link.lagDays ?? 0) !== 0) {
-      reasons.push(
-        `Individueller Zeitversatz (${link.lagDays} Tage) in Link "${link.id}" wird im Piloten nur im Lesemodus unterstützt.`
-      );
+      reasons.push(msg.unsupportedLinkLag(link.lagDays ?? 0, link.id));
     }
   }
 
@@ -212,10 +364,18 @@ function topologicalSortTasks(tasks: ProjectTask[], links: ProjectLink[]): TopoR
  * Resolves FS (lagDays === 0) schedule forward shifts using topological ordering
  * and bijective text-prefixed IDs around `@jantt/core`'s `resolveSchedule`, then
  * verifies every edge and restores original IDs and row order.
+ * When `affectedTaskIds` is supplied, only tasks inside that set may be shifted;
+ * untouched tasks outside it remain pinned at their current dates.
  * Never mutates the input plan.
  */
-export function resolveProjectSchedule(plan: ProjectPlan): ProjectPlan {
+export function resolveProjectSchedule(
+  plan: ProjectPlan,
+  affectedTaskIds?: ReadonlySet<string>
+): ProjectPlan {
   const cloned = deepClone(plan);
+  if (affectedTaskIds !== undefined && affectedTaskIds.size === 0) {
+    return cloned;
+  }
   const tasks = cloned.tasks ?? [];
   const links = cloned.links ?? [];
   if (tasks.length === 0) {
@@ -244,6 +404,9 @@ export function resolveProjectSchedule(plan: ProjectPlan): ProjectPlan {
     return cloned;
   }
 
+  const isPinned = (id: string, task: ProjectTask): boolean =>
+    Boolean(task.locked) || (affectedTaskIds !== undefined && !affectedTaskIds.has(id));
+
   const padWidth = Math.max(4, String(topo.order.length).length);
   const origToPrefixed = new Map<string, string>();
   const prefixedToOrig = new Map<string, string>();
@@ -269,7 +432,7 @@ export function resolveProjectSchedule(plan: ProjectPlan): ProjectPlan {
       category: t.category || 'general',
       start: t.start,
       end: t.end,
-      locked: t.locked,
+      locked: isPinned(origId, t),
       milestone: t.milestone,
       dependsOn: preds.map((p) => origToPrefixed.get(p)!)
     };
@@ -301,11 +464,11 @@ export function resolveProjectSchedule(plan: ProjectPlan): ProjectPlan {
       needsFallback = true;
       break;
     }
-    if (origTask.locked && (resStart !== origStart || resEnd !== origEnd)) {
+    if (isPinned(origId, origTask) && (resStart !== origStart || resEnd !== origEnd)) {
       needsFallback = true;
       break;
     }
-    if (!origTask.locked) {
+    if (!isPinned(origId, origTask)) {
       const preds = predsByTarget.get(origId) ?? [];
       let requiredStart = origStart;
       for (const predId of preds) {
@@ -332,7 +495,7 @@ export function resolveProjectSchedule(plan: ProjectPlan): ProjectPlan {
         continue;
       }
       const duration = origEnd - origStart;
-      if (origTask.locked) {
+      if (isPinned(origId, origTask)) {
         exactDates.set(origId, { start: origStart, end: origEnd });
       } else {
         let minStart = origStart;
@@ -395,6 +558,53 @@ function buildResult(
  * - `rejectUnsupported: true`: rejects plans with unsupported link types, lagDays != 0, working calendars,
  *   or defaultGapDays != 1 with `UNSUPPORTED_FEATURE`.
  */
+function computeAffectedTaskIds(
+  tasks: ProjectTask[],
+  links: ProjectLink[],
+  confirmedById: ReadonlyMap<string, ProjectTask>,
+  confirmedFsLinkKeys: ReadonlySet<string>
+): Set<string> {
+  const dirtyRoots = new Set<string>();
+  const outgoing = new Map<string, string[]>();
+
+  for (const task of tasks) {
+    const prev = confirmedById.get(task.id);
+    if (!prev || task.start !== prev.start || task.end !== prev.end) {
+      dirtyRoots.add(task.id);
+    }
+  }
+
+  for (const link of links) {
+    const type = (link.type || 'FS').toUpperCase();
+    const lag = link.lagDays ?? 0;
+    if (type !== 'FS' || lag !== 0) continue;
+
+    const key = `${link.source}\u0000${link.target}`;
+    if (!confirmedFsLinkKeys.has(key)) {
+      dirtyRoots.add(link.target);
+    }
+
+    const list = outgoing.get(link.source) ?? [];
+    list.push(link.target);
+    outgoing.set(link.source, list);
+  }
+
+  const affected = new Set<string>();
+  const queue = Array.from(dirtyRoots);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (affected.has(id)) continue;
+    affected.add(id);
+    for (const nextId of outgoing.get(id) ?? []) {
+      if (!affected.has(nextId)) {
+        queue.push(nextId);
+      }
+    }
+  }
+
+  return affected;
+}
+
 export function checkProject(
   candidate: ProjectPlan,
   confirmed?: ProjectPlan,
@@ -404,9 +614,11 @@ export function checkProject(
   const autoResolve = options?.autoResolve ?? true;
   const rejectUnsupported = options?.rejectUnsupported ?? true;
   const allowLockChanges = options?.allowLockChanges ?? false;
+  const locale: JanttLocale = options?.locale ?? 'de';
+  const msg = getRuleMessages(locale);
 
   const clonedCandidate = deepClone(candidate);
-  const support = inspectPlanSupport(clonedCandidate);
+  const support = inspectPlanSupport(clonedCandidate, locale);
   const issues: PlanValidationIssue[] = [];
 
   if (rejectUnsupported && !support.supported) {
@@ -426,14 +638,14 @@ export function checkProject(
     if (!task || typeof task.id !== 'string' || task.id.trim().length === 0) {
       issues.push({
         code: 'DUPLICATE_TASK_ID',
-        message: 'Aufgabe ohne gültige ID gefunden.'
+        message: msg.invalidTaskId
       });
       continue;
     }
     if (taskById.has(task.id)) {
       issues.push({
         code: 'DUPLICATE_TASK_ID',
-        message: `Doppelte Aufgaben-ID "${task.id}".`,
+        message: msg.duplicateTaskId(task.id),
         taskIds: [task.id]
       });
       continue;
@@ -445,13 +657,13 @@ export function checkProject(
     if (startDay === null || endDay === null) {
       issues.push({
         code: 'INVALID_DATE',
-        message: `Ungültiges Datum bei Aufgabe "${task.title || task.id}" (${task.start} bis ${task.end}).`,
+        message: msg.invalidTaskDate(task.title || task.id, task.start, task.end),
         taskIds: [task.id]
       });
     } else if (endDay < startDay) {
       issues.push({
         code: 'INVALID_DATE_RANGE',
-        message: `Enddatum (${task.end}) liegt vor Startdatum (${task.start}) bei Aufgabe "${task.title || task.id}".`,
+        message: msg.invalidDateRange(task.title || task.id, task.start, task.end),
         taskIds: [task.id]
       });
     }
@@ -465,7 +677,7 @@ export function checkProject(
     if (metaEndDay === null) {
       issues.push({
         code: 'INVALID_DATE',
-        message: `Ungültiges Projektenddatum in meta.end: "${String(metaEndStr)}".`
+        message: msg.invalidMetaEnd(String(metaEndStr))
       });
     }
   }
@@ -476,7 +688,7 @@ export function checkProject(
     if (!link.id || seenLinkIds.has(link.id)) {
       issues.push({
         code: 'DUPLICATE_LINK_ID',
-        message: `Doppelte oder fehlende Link-ID "${link.id}".`,
+        message: msg.duplicateOrMissingLinkId(link.id),
         linkIds: link.id ? [link.id] : undefined
       });
     } else {
@@ -486,7 +698,7 @@ export function checkProject(
     if (link.source === link.target) {
       issues.push({
         code: 'SELF_DEPENDENCY',
-        message: `Aufgabe "${link.source}" darf nicht von sich selbst abhängen.`,
+        message: msg.selfDependency(link.source),
         taskIds: [link.source],
         linkIds: [link.id]
       });
@@ -494,7 +706,7 @@ export function checkProject(
     if (!taskById.has(link.source)) {
       issues.push({
         code: 'MISSING_PREDECESSOR',
-        message: `Unbekannter Vorgänger "${link.source}" für Aufgabe "${link.target}".`,
+        message: msg.missingPredecessor(link.source, link.target),
         taskIds: [link.target],
         linkIds: [link.id]
       });
@@ -502,18 +714,28 @@ export function checkProject(
     if (!taskById.has(link.target)) {
       issues.push({
         code: 'MISSING_LINK_TARGET',
-        message: `Unbekannter Nachfolger "${link.target}" in Link "${link.id}".`,
+        message: msg.missingLinkTarget(link.target, link.id),
         taskIds: [link.source],
         linkIds: [link.id]
       });
     }
   }
 
-  // 4. Compare locked tasks and lock-flag changes against confirmed plan
+  // 4. Compare locked tasks, lock-flag changes, and locked deletions against confirmed plan
+  let confirmedById: Map<string, ProjectTask> | undefined;
+  let confirmedFsLinkKeys: Set<string> | undefined;
   if (confirmed) {
-    const confirmedById = new Map<string, ProjectTask>();
+    confirmedById = new Map<string, ProjectTask>();
     for (const ct of confirmed.tasks ?? []) {
       confirmedById.set(ct.id, ct);
+    }
+    confirmedFsLinkKeys = new Set<string>();
+    for (const cl of confirmed.links ?? []) {
+      const type = (cl.type || 'FS').toUpperCase();
+      const lag = cl.lagDays ?? 0;
+      if (type === 'FS' && lag === 0) {
+        confirmedFsLinkKeys.add(`${cl.source}\u0000${cl.target}`);
+      }
     }
     for (const task of tasks) {
       const prev = confirmedById.get(task.id);
@@ -521,17 +743,26 @@ export function checkProject(
         if (!allowLockChanges && Boolean(prev.locked) !== Boolean(task.locked)) {
           issues.push({
             code: 'LOCKED_TASK_MODIFIED',
-            message: `Sperrstatus der Aufgabe "${task.title || task.id}" darf ohne Berechtigung nicht geändert werden.`,
+            message: msg.lockFlagChangeDenied(task.title || task.id),
             taskIds: [task.id]
           });
         }
         if ((prev.locked || task.locked) && (task.start !== prev.start || task.end !== prev.end)) {
           issues.push({
             code: 'LOCKED_TASK_MODIFIED',
-            message: `Gesperrte Aufgabe "${task.title || task.id}" darf zeitlich nicht verändert werden (${prev.start}–${prev.end}).`,
+            message: msg.lockedTaskDateModified(task.title || task.id, prev.start, prev.end),
             taskIds: [task.id]
           });
         }
+      }
+    }
+    for (const prev of confirmed.tasks ?? []) {
+      if (prev.locked && !taskById.has(prev.id)) {
+        issues.push({
+          code: 'LOCKED_TASK_MODIFIED',
+          message: msg.lockedTaskDeleted(prev.title || prev.id),
+          taskIds: [prev.id]
+        });
       }
     }
   }
@@ -548,20 +779,26 @@ export function checkProject(
       .join(' → ');
     issues.push({
       code: 'CYCLE_DETECTED',
-      message: `Zyklische Abhängigkeit erkannt (${cycleLabels}).`,
+      message: msg.cycleDetected(cycleLabels),
       taskIds: topo.cycleTaskIds
     });
     return buildResult(clonedCandidate, issues, support);
   }
 
-  // 6. Resolve schedule (when autoResolve === true) or keep candidate dates as-is
-  const checkedPlan = autoResolve ? resolveProjectSchedule(clonedCandidate) : clonedCandidate;
+  // 6. Resolve schedule only for affected subgraph when `confirmed` is provided
+  const affectedTaskIds =
+    confirmedById && confirmedFsLinkKeys
+      ? computeAffectedTaskIds(tasks, links, confirmedById, confirmedFsLinkKeys)
+      : undefined;
+  const checkedPlan = autoResolve
+    ? resolveProjectSchedule(clonedCandidate, affectedTaskIds)
+    : clonedCandidate;
   const resolvedById = new Map<string, ProjectTask>();
   for (const t of checkedPlan.tasks) {
     resolvedById.set(t.id, t);
   }
 
-  // 7. Verify locked tasks & every FS lag-0 link
+  // 7. Verify locked tasks & every FS lag-0 link (skip untouched pre-existing overlaps)
   for (const link of checkedPlan.links) {
     const type = (link.type || 'FS').toUpperCase();
     const lag = link.lagDays ?? 0;
@@ -573,27 +810,47 @@ export function checkProject(
     const predEnd = parseIsoEpochDay(pred.end)!;
     const succStart = parseIsoEpochDay(succ.start)!;
     if (succStart <= predEnd) {
+      if (confirmedById && affectedTaskIds !== undefined && !affectedTaskIds.has(succ.id)) {
+        const prevPred = confirmedById.get(link.source);
+        const prevSucc = confirmedById.get(link.target);
+        const prevPredEnd = prevPred ? parseIsoEpochDay(prevPred.end) : null;
+        const prevSuccStart = prevSucc ? parseIsoEpochDay(prevSucc.start) : null;
+        if (prevPredEnd !== null && prevSuccStart !== null && prevSuccStart <= prevPredEnd) {
+          continue;
+        }
+      }
       const code: PlanErrorCode = succ.locked ? 'LOCKED_TASK_CONFLICT' : 'DEPENDENCY_VIOLATED';
-      const msg = succ.locked
-        ? `Gesperrter Nachfolger "${succ.title || succ.id}" (${succ.start}) kann nicht nach "${pred.title || pred.id}" (Ende ${pred.end}) verschoben werden.`
-        : `Abhängigkeit verletzt: "${succ.title || succ.id}" (${succ.start}) beginnt nicht nach "${pred.title || pred.id}" (${pred.end}).`;
+      const text = succ.locked
+        ? msg.lockedTaskConflict(succ.title || succ.id, succ.start, pred.title || pred.id, pred.end)
+        : msg.dependencyViolated(succ.title || succ.id, succ.start, pred.title || pred.id, pred.end);
       issues.push({
         code,
-        message: msg,
+        message: text,
         taskIds: [pred.id, succ.id],
         linkIds: [link.id]
       });
     }
   }
 
-  // 8. Check project boundary meta.end
+  // 8. Check project boundary meta.end (allow unrelated edits & shortening of already-late tasks)
+  const confirmedMetaEndDay =
+    confirmed?.meta?.end ? parseIsoEpochDay(confirmed.meta.end) : null;
   if (metaEndDay !== null && metaEndStr) {
     for (const task of checkedPlan.tasks) {
       const taskEnd = parseIsoEpochDay(task.end);
       if (taskEnd !== null && taskEnd > metaEndDay) {
+        const prev = confirmedById?.get(task.id);
+        const prevEndDay = prev ? parseIsoEpochDay(prev.end) : null;
+        const prevWasAlreadyLate =
+          confirmedMetaEndDay !== null &&
+          prevEndDay !== null &&
+          prevEndDay > confirmedMetaEndDay;
+        if (prevWasAlreadyLate && taskEnd <= prevEndDay) {
+          continue;
+        }
         issues.push({
           code: 'PROJECT_END_EXCEEDED',
-          message: `Aufgabe "${task.title || task.id}" endet am ${task.end} und überschreitet das Projektende ${metaEndStr}.`,
+          message: msg.projectEndExceeded(task.title || task.id, task.end, metaEndStr),
           taskIds: [task.id]
         });
       }

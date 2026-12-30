@@ -262,4 +262,39 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('ws-command-palette')).toHaveCount(0);
   });
+
+  test('D8. Geteilter #data=-Link öffnet im Lesemodus mit Abhängigkeiten ohne lokalen Speicher zu überschreiben', async ({ page }) => {
+    await page.goto(DEMO_URL);
+    await page.getByTestId('demo-reset').click();
+
+    // Update Montageplan to Revision 2 so we can verify localStorage is not overwritten
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    const dialog = page.getByTestId('ngx-jantt-dialog');
+    await dialog.getByTestId('ngx-jantt-input-title').fill('Lokal Gespeichert Rev 2');
+    await dialog.getByTestId('ngx-jantt-dialog-save').click();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+
+    // Open share modal for the 8-task Pilotplan (has dependencies) and capture #data= URL
+    await page.getByTestId('demo-load-projektplan').click();
+    await expect(page.getByTestId('ngx-jantt-task-count')).toContainText('8 Aufgaben');
+    await page.getByTestId('ws-share-btn').click();
+    const shareModal = page.getByTestId('ws-share-modal');
+    await expect(shareModal).toBeVisible();
+    const shareUrl = await shareModal.locator('input[readonly]').inputValue();
+    expect(shareUrl).toContain('#data=');
+
+    // Navigate to the #data= URL directly -> read-only, dependencies rendered, revision 0 snapshot
+    await page.goto(shareUrl);
+    await expect(page.getByTestId('ngx-jantt-readonly-badge')).toBeVisible();
+    await expect(page.getByTestId('ngx-jantt-task-count')).toContainText('8 Aufgaben');
+    await expect(page.locator('path.jantt-dep-path').first()).toBeAttached();
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 0');
+
+    // Return to normal Montageplan without #data= -> localStorage Revision 2 is completely intact
+    await page.goto(DEMO_URL);
+    await expect(page.getByTestId('demo-revision')).toContainText('Revision 2');
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    await expect(dialog.getByTestId('ngx-jantt-input-title')).toHaveValue('Lokal Gespeichert Rev 2');
+    await dialog.getByTestId('ngx-jantt-dialog-cancel').click();
+  });
 });

@@ -523,6 +523,28 @@ ngx-jantt {
   margin-left: auto;
 }
 
+.ngx-jantt-color-reset {
+  border: 1px solid var(--jantt-border, #cbd5e1);
+  background: var(--jantt-surface, #f8fafc);
+  color: var(--jantt-text-muted, #475569);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ngx-jantt-color-reset:hover {
+  background: var(--jantt-surface-hover, #f1f5f9);
+  color: var(--jantt-text, #0f172a);
+}
+
+.ngx-jantt-btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .ngx-jantt-predecessors {
   display: flex;
   flex-direction: column;
