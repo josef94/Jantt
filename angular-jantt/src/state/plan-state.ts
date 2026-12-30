@@ -1,3 +1,4 @@
+import { t } from '#app-i18n/translate';
 import type {
   PersistenceError,
   PlanPersistenceAdapter,
@@ -93,7 +94,10 @@ export class PlanStateController {
         loading: false,
         saving: false,
         error: null,
-        statusMessage: `Plan "${res.value.meta.title || res.value.id}" (Revision ${res.value.revision}) geladen.`
+        statusMessage: t('state.loaded', {
+          title: res.value.meta.title || res.value.id,
+          revision: res.value.revision
+        })
       });
       return true;
     } catch (error) {
@@ -134,7 +138,7 @@ export class PlanStateController {
           confirmedPlan: structuredClone(res.value),
           saving: false,
           error: null,
-          statusMessage: `Gespeichert (Revision ${res.value.revision}).`
+          statusMessage: t('state.saved', { revision: res.value.revision })
         });
         return true;
       }
@@ -189,7 +193,7 @@ export class PlanStateController {
           saving: false,
           uncertainSave: null,
           error: null,
-          statusMessage: `Änderung war bereits auf dem Server gespeichert (Revision ${serverPlan.revision}) – kein erneutes Senden erforderlich.`
+          statusMessage: t('state.timeoutAlreadySaved', { revision: serverPlan.revision })
         });
         return 'already_saved';
       }
@@ -200,7 +204,7 @@ export class PlanStateController {
           saving: false,
           uncertainSave: null,
           conflict: {
-            message: `Während der Unterbrechung wurde Revision ${serverPlan.revision} gespeichert. Bitte eigenen Entwurf vergleichen.`,
+            message: t('state.timeoutConflict', { revision: serverPlan.revision }),
             serverPlan: structuredClone(serverPlan),
             localDraft: structuredClone(uncertain.localDraft)
           }
@@ -219,7 +223,7 @@ export class PlanStateController {
           saving: false,
           uncertainSave: null,
           error: null,
-          statusMessage: `Nach Prüfung erfolgreich gespeichert (Revision ${retryRes.value.revision}).`
+          statusMessage: t('state.timeoutRetried', { revision: retryRes.value.revision })
         });
         return 'retried_ok';
       }
@@ -248,7 +252,7 @@ export class PlanStateController {
       confirmedPlan: structuredClone(conflict.serverPlan),
       conflict: null,
       error: null,
-      statusMessage: `Serverstand (Revision ${conflict.serverPlan.revision}) übernommen.`
+      statusMessage: t('state.keptServer', { revision: conflict.serverPlan.revision })
     });
   }
 

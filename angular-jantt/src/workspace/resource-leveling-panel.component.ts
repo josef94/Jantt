@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, effect, input, output, signal } from '@angular/core';
 import {
   detectOverAllocations,
   levelResources,
@@ -6,23 +6,25 @@ import {
   type ResourceAllocation
 } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
+import { TranslatePipe } from '../i18n/t.pipe';
 
 @Component({
   selector: 'app-resource-leveling-panel',
   standalone: true,
+  imports: [TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './styles/leveling-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ws-leveling-card" data-testid="ws-leveling-panel">
       <div class="ws-leveling-head">
         <div>
-          <h4>Ressourcenausgleich & Kapazitätsprüfung</h4>
-          <p class="ws-muted ws-small">
-            Erkennt parallele Mehrfachbelegungen je Verantwortlichem/Team und verschiebt unkritische Vorgänge innerhalb des Puffers.
-          </p>
+          <h4>{{ 'leveling.title' | t }}</h4>
+          <p class="ws-muted ws-small">{{ 'leveling.subtitle' | t }}</p>
         </div>
         <div class="ws-leveling-controls">
           <label class="ws-inline-control ws-small">
-            <span>Kapazität %</span>
+            <span>{{ 'leveling.capacityLabel' | t }}</span>
             <input
               type="number"
               class="ws-cap-input"
@@ -39,7 +41,7 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
             data-testid="leveling-preview-btn"
             (click)="runPreview()"
           >
-            Ausgleich simulieren
+            {{ 'leveling.simulateBtn' | t }}
           </button>
           @if (preview(); as res) {
             @if (res.adjustments.length > 0 && !readOnly()) {
@@ -49,7 +51,7 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
                 data-testid="leveling-apply-btn"
                 (click)="applyPreview()"
               >
-                Vorschau anwenden ({{ res.adjustments.length }})
+                {{ 'leveling.applyBtn' | t : { count: res.adjustments.length } }}
               </button>
             }
           }
@@ -60,7 +62,7 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
       <div class="ws-leveling-heatmap">
         @if (overallocatedResources().length === 0) {
           <div class="ws-badge ws-badge-good">
-            ✓ Keine Kapazitätsüberlastung bei {{ capacityPercent() }}% Max-Auslastung erkannt.
+            {{ 'leveling.noOverload' | t : { cap: capacityPercent() } }}
           </div>
         } @else {
           <div class="ws-leveling-res-grid">
@@ -68,10 +70,10 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
               <div class="ws-leveling-res-card">
                 <div class="ws-leveling-res-top">
                   <strong>{{ entry.resourceId }}</strong>
-                  <span class="ws-badge ws-badge-warn">{{ entry.days }} überlastete Tage</span>
+                  <span class="ws-badge ws-badge-warn">{{ 'leveling.overloadedDays' | t : { days: entry.days } }}</span>
                 </div>
                 <div class="ws-small ws-muted">
-                  Spitzenlast: {{ (entry.peakUnits * 100).toFixed(0) }}% (Limit {{ capacityPercent() }}%)
+                  {{ 'leveling.peakLoad' | t : { peak: (entry.peakUnits * 100).toFixed(0), cap: capacityPercent() } }}
                 </div>
               </div>
             }
@@ -83,16 +85,16 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
       @if (preview(); as res) {
         <div class="ws-leveling-preview" data-testid="ws-leveling-preview">
           <div class="ws-leveling-summary-row">
-            <span><strong>Vorschau:</strong> {{ res.adjustments.length }} Verschiebung(en)</span>
+            <span><strong>{{ 'leveling.previewLabel' | t }}</strong> {{ 'leveling.adjustmentsCount' | t : { count: res.adjustments.length } }}</span>
             <span>
-              Projektlaufzeit:
+              {{ 'leveling.durationLabel' | t }}
               @if (res.projectDurationChanged) {
-                <span class="ws-badge ws-badge-warn">+{{ res.daysAdded }} Tag(e)</span>
+                <span class="ws-badge ws-badge-warn">{{ 'leveling.daysAdded' | t : { days: res.daysAdded } }}</span>
               } @else {
-                <span class="ws-badge ws-badge-good">Endtermin unverändert</span>
+                <span class="ws-badge ws-badge-good">{{ 'leveling.endUnchanged' | t }}</span>
               }
             </span>
-            <span>Verbleibende Konflikte: {{ res.remainingOverallocations.length }}</span>
+            <span>{{ 'leveling.remainingConflicts' | t : { count: res.remainingOverallocations.length } }}</span>
           </div>
 
           @if (res.adjustments.length > 0) {
@@ -100,12 +102,12 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
               <table class="ws-table">
                 <thead>
                   <tr>
-                    <th>Aufgabe</th>
-                    <th>Ressource</th>
-                    <th>Vorher</th>
-                    <th>Neu</th>
-                    <th>Delta</th>
-                    <th>Grund</th>
+                    <th>{{ 'leveling.colTask' | t }}</th>
+                    <th>{{ 'leveling.colResource' | t }}</th>
+                    <th>{{ 'leveling.colBefore' | t }}</th>
+                    <th>{{ 'leveling.colAfter' | t }}</th>
+                    <th>{{ 'leveling.colDelta' | t }}</th>
+                    <th>{{ 'leveling.colReason' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -115,7 +117,7 @@ import { toJantt, type ProjectPlan } from 'ngx-jantt';
                       <td>{{ adj.resourceId }}</td>
                       <td class="ws-mono">{{ adj.previousStart }} → {{ adj.previousEnd }}</td>
                       <td class="ws-mono">{{ adj.newStart }} → {{ adj.newEnd }}</td>
-                      <td>+{{ adj.delayDays }}T</td>
+                      <td>+{{ adj.delayDays }}{{ 'leveling.daySuffix' | t }}</td>
                       <td class="ws-small">{{ adj.reason }}</td>
                     </tr>
                   }

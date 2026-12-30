@@ -1,0 +1,154 @@
+/* Tasks Checklist & Cards Grid */
+.ws-tasks-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--jantt-border-subtle);
+  background: var(--jantt-surface);
+  margin-bottom: 12px;
+}
+
+.ws-tasks-hero-left p {
+  margin: 2px 0 0;
+}
+
+.ws-tasks-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ws-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--jantt-accent);
+  background: var(--jantt-accent-glow);
+}
+
+.ws-bulk-left,
+.ws-bulk-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ws-check-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1.5px solid var(--jantt-border-strong);
+  background: var(--jantt-bg);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ws-check-btn.is-checked {
+  background: #10b981;
+  border-color: #10b981;
+}
+
+.ws-cat-pill,
+.ws-assignee-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.ws-prog-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ws-tasks-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.ws-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--jantt-border-subtle);
+  border-top: 3px solid var(--jantt-accent);
+  background: var(--jantt-surface-solid);
+  transition: border-color 0.15s ease;
+}
+
+.ws-task-card:hover {
+  border-color: var(--jantt-accent);
+}
+
+.ws-task-card-head,
+.ws-task-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ws-task-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ws-task-card-title {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--jantt-text);
+  cursor: pointer;
+}
+
+.ws-task-card-title:hover {
+  color: var(--jantt-accent);
+}
+
+.ws-quick-done-btn {
+  border: 1px solid var(--jantt-border);
+  background: var(--jantt-surface);
+  color: var(--jantt-text-muted);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.ws-quick-done-btn.is-done {
+  background: color-mix(in srgb, var(--jantt-status-good) 14%, transparent);
+  border-color: color-mix(in srgb, var(--jantt-status-good) 38%, transparent);
+  color: var(--jantt-status-good);
+}
+
+.ws-table-wrap { overflow-x: auto; }
+.ws-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ws-table th, .ws-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--jantt-border-subtle); vertical-align: middle; }
+.ws-table tbody tr:hover { background: var(--jantt-surface-hover); }
+.ws-table th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--jantt-text-muted); background: var(--jantt-surface); }

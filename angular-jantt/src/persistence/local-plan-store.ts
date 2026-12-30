@@ -1,3 +1,5 @@
+import { currentLocale } from '#app-i18n/locale';
+import { t } from '#app-i18n/translate';
 import { checkProject, inspectPlanSupport } from '#ngx-jantt/rules';
 import type {
   PersistenceResult,
@@ -85,7 +87,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'NOT_FOUND',
-          message: `Plan "${id}" wurde im lokalen Testspeicher nicht gefunden.`
+          message: t('persistence.notFound', { id })
         }
       };
     }
@@ -105,7 +107,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'NOT_FOUND',
-          message: `Plan "${plan.id}" existiert nicht.`
+          message: t('persistence.saveNotFound', { id: plan.id })
         }
       };
     }
@@ -117,7 +119,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'FORBIDDEN',
-          message: 'Speichern abgelehnt (simuliert: HTTP 403 – nur Leserechte).'
+          message: t('persistence.forbidden')
         }
       };
     }
@@ -127,7 +129,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'RULE_VIOLATION',
-          message: 'Server-Regelprüfung fehlgeschlagen (simuliert: HTTP 422 – unzulässiger Planstand).'
+          message: t('persistence.ruleViolation')
         }
       };
     }
@@ -149,7 +151,10 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'VERSION_CONFLICT',
-          message: `Versionskonflikt (simuliert: HTTP 409): Erwartet Version ${expectedRevision}, Server hat Version ${simulatedRemote.revision}.`,
+          message: t('persistence.versionConflictSimulated', {
+            expected: expectedRevision,
+            actual: simulatedRemote.revision
+          }),
           serverPlan: structuredClone(simulatedRemote),
           localDraft: structuredClone(plan)
         }
@@ -162,7 +167,10 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'VERSION_CONFLICT',
-          message: `Versionskonflikt: Erwartet Version ${expectedRevision}, aktueller Stand ist Version ${current.revision}.`,
+          message: t('persistence.versionConflict', {
+            expected: expectedRevision,
+            actual: current.revision
+          }),
           serverPlan: structuredClone(current),
           localDraft: structuredClone(plan)
         }
@@ -170,14 +178,17 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
     }
 
     // Reject edits to plans that contain unsupported features (read-only only)
-    const existingSupport = inspectPlanSupport(current);
+    const locale = currentLocale();
+    const existingSupport = inspectPlanSupport(current, locale);
     if (!existingSupport.supported) {
       return {
         ok: false,
         error: {
           kind: 'RULE_VIOLATION',
           code: 'UNSUPPORTED_FEATURE',
-          message: `Speichern abgelehnt (Plan ist schreibgeschützt): ${existingSupport.readOnlyReasons.join(' ')}`
+          message: t('persistence.readOnlyBlocked', {
+            reasons: existingSupport.readOnlyReasons.join(' ')
+          })
         }
       };
     }
@@ -185,7 +196,8 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
     // Server-side rule validation of tasks + links together (incl. unsupported feature check)
     const validation = checkProject(plan, current, undefined, {
       rejectUnsupported: true,
-      allowLockChanges: false
+      allowLockChanges: false,
+      locale
     });
     if (!validation.ok) {
       return {
@@ -193,7 +205,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         error: {
           kind: 'RULE_VIOLATION',
           code: validation.code,
-          message: validation.reason ?? 'Server-Regelprüfung hat den Plan abgelehnt.'
+          message: validation.reason ?? t('persistence.ruleRejected')
         }
       };
     }
@@ -204,7 +216,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'CONNECTION_LOST',
-          message: 'Verbindung abgebrochen (simuliert: Speicherstand unbekannt, nicht gespeichert). Bitte zuerst Serverstand prüfen.',
+          message: t('persistence.timeoutUncommitted'),
           localDraft: structuredClone(plan)
         }
       };
@@ -224,7 +236,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
         ok: false,
         error: {
           kind: 'CONNECTION_LOST',
-          message: 'Verbindung nach dem Senden abgebrochen (simuliert: Speicherstand unklar). Bitte zuerst Serverstand abfragen.',
+          message: t('persistence.timeoutCommitted'),
           localDraft: structuredClone(validation.plan)
         }
       };
@@ -236,7 +248,10 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
   private ensureSeeded(): void {
     const raw = this.storage.getItem(this.storageKey);
     if (!raw) {
-      this.writeAll(this.seedFactory());
+      const seeded = this.seedFactory();
+      if (Object.keys(seeded).length > 0) {
+        this.writeAll(seeded);
+      }
     }
   }
 

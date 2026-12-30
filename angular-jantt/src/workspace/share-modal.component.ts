@@ -1,49 +1,54 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
+import '../i18n/register-de-workspace';
 import { compressPlanToUrlPayload } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
+import { TranslatePipe } from '../i18n/t.pipe';
 
 @Component({
   selector: 'app-share-modal',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    .ws-copy-row, .ws-copy-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .ws-copy-row input { flex: 1; }
+  `],
   template: `
     <div class="ws-modal-backdrop" (click)="closed.emit()">
       <div
         class="ws-modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Plan teilen und einbetten"
+        [attr.aria-label]="'share.ariaLabel' | t"
         data-testid="ws-share-modal"
         (click)="$event.stopPropagation()"
         (keydown.escape)="closed.emit()"
       >
         <div class="ws-modal-head">
-          <h3>Plan teilen &amp; einbetten</h3>
-          <button type="button" class="ws-btn ws-btn-sm" (click)="closed.emit()">Schließen</button>
+          <h3>{{ 'share.title' | t }}</h3>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="closed.emit()">{{ 'common.close' | t }}</button>
         </div>
 
         <div class="ws-modal-section">
-          <label class="ws-small"><strong>Komprimierter Schnappschuss-Link (#data=...)</strong></label>
-          <p class="ws-muted ws-small">
-            Enthält eine komprimierte Nur-Lese-Kopie direkt in der URL (clientseitig über &#64;jantt/core).
-          </p>
+          <label class="ws-small"><strong>{{ 'share.snapshotLabel' | t }}</strong></label>
+          <p class="ws-muted ws-small">{{ 'share.snapshotHint' | t }}</p>
           <div class="ws-copy-row">
             <input type="text" readonly class="ws-search-input ws-mono" [value]="shareUrl()" />
             <button type="button" class="ws-btn ws-btn-primary ws-btn-sm" (click)="copy(shareUrl(), 'url')">
-              {{ copiedKey() === 'url' ? '✓ Kopiert' : 'Link kopieren' }}
+              {{ copiedKey() === 'url' ? ('share.copied' | t) : ('share.copyLink' | t) }}
             </button>
           </div>
         </div>
 
         <div class="ws-modal-section">
-          <label class="ws-small"><strong>Angular Einbaubeispiel (ngx-jantt)</strong></label>
+          <label class="ws-small"><strong>{{ 'share.snippetLabel' | t }}</strong></label>
           <textarea rows="5" readonly class="ws-textarea ws-mono">{{ angularSnippet }}</textarea>
           <div class="ws-copy-actions">
             <button type="button" class="ws-btn ws-btn-sm" (click)="copy(angularSnippet, 'ngx')">
-              {{ copiedKey() === 'ngx' ? '✓ Snippet kopiert' : 'Angular-Code kopieren' }}
+              {{ copiedKey() === 'ngx' ? ('share.copiedSnippet' | t) : ('share.copySnippet' | t) }}
             </button>
             <button type="button" class="ws-btn ws-btn-sm" (click)="copy(jsonText(), 'json')">
-              {{ copiedKey() === 'json' ? '✓ JSON kopiert' : 'Plan-JSON kopieren' }}
+              {{ copiedKey() === 'json' ? ('share.copiedJson' | t) : ('share.copyJson' | t) }}
             </button>
           </div>
         </div>
@@ -58,7 +63,7 @@ export class ShareModalComponent implements OnDestroy {
   readonly copiedKey = signal<string | null>(null);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly angularSnippet = `import { NgxJanttComponent } from 'ngx-jantt';\n\n<ngx-jantt [(plan)]="plan" [theme]="'swiss-light'" />`;
+  readonly angularSnippet = `import { NgxJanttComponent } from 'ngx-jantt';\n\n<ngx-jantt [(plan)]="plan" [theme]="'pilanda'" />`;
 
   readonly jsonText = computed(() => JSON.stringify(this.plan(), null, 2));
 

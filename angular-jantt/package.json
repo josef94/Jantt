@@ -24,7 +24,10 @@
   "imports": {
     "#ngx-jantt/contracts": "./projects/ngx-jantt/src/lib/contracts/project-plan.ts",
     "#ngx-jantt/adapter": "./projects/ngx-jantt/src/lib/adapter/project-adapter.ts",
-    "#ngx-jantt/rules": "./projects/ngx-jantt/src/lib/rules/schedule-rules.ts"
+    "#ngx-jantt/rules": "./projects/ngx-jantt/src/lib/rules/schedule-rules.ts",
+    "#app-i18n/de": "./src/i18n/messages/de.ts",
+    "#app-i18n/locale": "./src/i18n/locale.ts",
+    "#app-i18n/translate": "./src/i18n/translate.ts"
   },
   "private": true,
   "packageManager": "npm@11.21.3",

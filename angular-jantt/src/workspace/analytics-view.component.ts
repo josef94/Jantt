@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, effect, inject, input, output, signal } from '@angular/core';
+import '../i18n/register-de-workspace';
 import {
   auditScheduleIntegrity,
   calculateCriticalPath,
@@ -10,7 +11,9 @@ import {
   type MonteCarloResult
 } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
-import { getStatusDef, normalizeWorkflowStatus } from './board-statuses';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/t.pipe';
+import { getStatusMessageKeys, normalizeWorkflowStatus } from './board-statuses';
 import { ResourceLevelingPanelComponent } from './resource-leveling-panel.component';
 
 type AnalyticsMode = 'essential' | 'advanced';
@@ -59,15 +62,17 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
 @Component({
   selector: 'app-analytics-view',
   standalone: true,
-  imports: [ResourceLevelingPanelComponent],
+  imports: [ResourceLevelingPanelComponent, TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './styles/analytics-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ws-panel ws-analytics-shell" data-testid="ws-analytics-view">
       <!-- Playground Mode Bar -->
       <div class="pm-mode-bar">
         <div class="pm-mode-left">
-          <span class="pm-mode-label">DASHBOARD:</span>
-          <div class="ws-seg-group" role="group" aria-label="Analytics Modus">
+          <span class="pm-mode-label">{{ 'analytics.dashboardLabel' | t }}</span>
+          <div class="ws-seg-group" role="group" [attr.aria-label]="'analytics.modeAria' | t">
             <button
               type="button"
               class="ws-seg-btn"
@@ -75,7 +80,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
               data-testid="analytics-mode-essential"
               (click)="setMode('essential')"
             >
-              Essential (Übersichtlich)
+              {{ 'analytics.modeEssential' | t }}
             </button>
             <button
               type="button"
@@ -84,11 +89,11 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
               data-testid="analytics-mode-advanced"
               (click)="setMode('advanced')"
             >
-              Advanced PM (EVM &amp; Audit)
+              {{ 'analytics.modeAdvanced' | t }}
             </button>
           </div>
-          <span class="ws-pill ws-small" title="Aufgaben / Abhängigkeiten">
-            {{ plan().tasks.length }} / {{ plan().links.length }} Aufgaben/Links
+          <span class="ws-pill ws-small" [title]="'analytics.tasksLinksTitle' | t">
+            {{ 'analytics.tasksLinksValue' | t : { tasks: plan().tasks.length, links: plan().links.length } }}
           </span>
         </div>
 
@@ -98,14 +103,14 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             [class.ws-badge-good]="metrics().evm.scheduleStatus === 'ahead' || metrics().evm.scheduleStatus === 'on-track'"
             [class.ws-badge-warn]="metrics().evm.scheduleStatus === 'behind'"
           >
-            Tempo: {{ metrics().evm.scheduleStatus }}
+            {{ 'analytics.paceLabel' | t : { status: metrics().evm.scheduleStatus } }}
           </span>
           <span
             class="ws-badge"
             [class.ws-badge-good]="metrics().evm.costStatus !== 'over-budget'"
             [class.ws-badge-bad]="metrics().evm.costStatus === 'over-budget'"
           >
-            Kosten: {{ metrics().evm.costStatus }}
+            {{ 'analytics.costLabel' | t : { status: metrics().evm.costStatus } }}
           </span>
           <button
             type="button"
@@ -114,7 +119,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             data-testid="analytics-toggle-leveling"
             (click)="showLeveling.set(!showLeveling())"
           >
-            Ressourcenausgleich
+            {{ 'tasks.leveling' | t }}
           </button>
           <button
             type="button"
@@ -122,7 +127,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             data-testid="ws-run-montecarlo"
             (click)="runMonteCarlo()"
           >
-            Monte-Carlo ({{ mcIterations() }})
+            {{ 'analytics.monteCarloBtn' | t : { iterations: mcIterations() } }}
           </button>
         </div>
       </div>
@@ -141,11 +146,11 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           <!-- 1. Verbleibende Zeit -->
           <div class="pm-accordion-item">
             <button type="button" class="pm-acc-head" (click)="toggleAcc('time')">
-              <span class="pm-acc-title">Verbleibende Zeit &amp; Prognoseende</span>
+              <span class="pm-acc-title">{{ 'analytics.accTime' | t }}</span>
               <span class="pm-acc-right">
-                <strong class="ws-mono">{{ metrics().durationDays }} Tage</strong>
+                <strong class="ws-mono">{{ 'analytics.daysCount' | t : { days: metrics().durationDays } }}</strong>
                 <span class="ws-badge" [class]="metrics().onSchedule ? 'ws-badge-good' : 'ws-badge-bad'">
-                  {{ metrics().onSchedule ? 'IM PLAN' : 'VERZÖGERT' }}
+                  {{ metrics().onSchedule ? ('analytics.onSchedule' | t) : ('analytics.delayed' | t) }}
                 </span>
                 <span>{{ openAcc()['time'] ? '▾' : '▸' }}</span>
               </span>
@@ -153,10 +158,10 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             @if (openAcc()['time']) {
               <div class="pm-acc-body">
                 <div class="pm-acc-grid">
-                  <div><span class="ws-muted">Prognoseende</span><strong>{{ metrics().cpm.projectEarlyFinish }}</strong></div>
-                  <div><span class="ws-muted">Projektfrist</span><strong>{{ plan().meta.end || '—' }}</strong></div>
-                  <div><span class="ws-muted">Puffer (Total Float)</span><strong>{{ metrics().cpm.projectTotalFloat }} Tage</strong></div>
-                  <div><span class="ws-muted">Plan-Status</span><strong>{{ metrics().evm.projectPaceLabel }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.earlyFinish' | t }}</span><strong>{{ metrics().cpm.projectEarlyFinish }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.deadline' | t }}</span><strong>{{ plan().meta.end || '—' }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.totalFloat' | t }}</span><strong>{{ 'analytics.daysCount' | t : { days: metrics().cpm.projectTotalFloat } }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.paceStatus' | t }}</span><strong>{{ metrics().evm.projectPaceLabel }}</strong></div>
                 </div>
               </div>
             }
@@ -165,11 +170,11 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           <!-- 2. Budget & Kosten -->
           <div class="pm-accordion-item">
             <button type="button" class="pm-acc-head" (click)="toggleAcc('budget')">
-              <span class="pm-acc-title">Budget &amp; Kosten</span>
+              <span class="pm-acc-title">{{ 'analytics.accBudget' | t }}</span>
               <span class="pm-acc-right">
                 <strong class="ws-mono">{{ formatCurrency(metrics().evm.bac) }}</strong>
                 <span class="ws-badge" [class]="metrics().evm.cpi >= 0.95 ? 'ws-badge-good' : 'ws-badge-warn'">
-                  {{ metrics().evm.cpi >= 0.95 ? 'GEDECKT' : 'ÜBER BUDGET' }}
+                  {{ metrics().evm.cpi >= 0.95 ? ('analytics.withinBudget' | t) : ('analytics.overBudget' | t) }}
                 </span>
                 <span>{{ openAcc()['budget'] ? '▾' : '▸' }}</span>
               </span>
@@ -177,10 +182,10 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             @if (openAcc()['budget']) {
               <div class="pm-acc-body">
                 <div class="pm-acc-grid">
-                  <div><span class="ws-muted">Planbudget (BAC)</span><strong>{{ formatCurrency(metrics().evm.bac) }}</strong></div>
-                  <div><span class="ws-muted">Ist-Kosten (AC)</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
-                  <div><span class="ws-muted">Fertigstellungswert (EV)</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
-                  <div><span class="ws-muted">Prognose (EAC)</span><strong>{{ formatCurrency(metrics().evm.eac) }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.bac' | t }}</span><strong>{{ formatCurrency(metrics().evm.bac) }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.ac' | t }}</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.ev' | t }}</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.eac' | t }}</span><strong>{{ formatCurrency(metrics().evm.eac) }}</strong></div>
                 </div>
               </div>
             }
@@ -189,20 +194,20 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           <!-- 3. Arbeit & Fortschritt -->
           <div class="pm-accordion-item">
             <button type="button" class="pm-acc-head" (click)="toggleAcc('work')">
-              <span class="pm-acc-title">Arbeit &amp; Fortschritt</span>
+              <span class="pm-acc-title">{{ 'analytics.accWork' | t }}</span>
               <span class="pm-acc-right">
                 <strong class="ws-mono">{{ Math.round(metrics().evm.projectProgressPercent) }}% ({{ plan().tasks.length }} / {{ plan().links.length }})</strong>
-                <span class="ws-badge ws-badge-info">IN ARBEIT</span>
+                <span class="ws-badge ws-badge-info">{{ 'analytics.inProgressBadge' | t }}</span>
                 <span>{{ openAcc()['work'] ? '▾' : '▸' }}</span>
               </span>
             </button>
             @if (openAcc()['work']) {
               <div class="pm-acc-body">
                 <div class="pm-acc-grid">
-                  <div><span class="ws-muted">Aufgaben / Links</span><strong>{{ plan().tasks.length }} / {{ plan().links.length }}</strong></div>
-                  <div><span class="ws-muted">Abgeschlossen</span><strong>{{ metrics().evm.taskCountCompleted }}</strong></div>
-                  <div><span class="ws-muted">In Arbeit</span><strong>{{ metrics().evm.taskCountInProgress }}</strong></div>
-                  <div><span class="ws-muted">Blockiert</span><strong>{{ metrics().evm.taskCountBlocked }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.tasksLinksLabel' | t }}</span><strong>{{ plan().tasks.length }} / {{ plan().links.length }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.completed' | t }}</span><strong>{{ metrics().evm.taskCountCompleted }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.inProgress' | t }}</span><strong>{{ metrics().evm.taskCountInProgress }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.blocked' | t }}</span><strong>{{ metrics().evm.taskCountBlocked }}</strong></div>
                 </div>
               </div>
             }
@@ -211,20 +216,20 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           <!-- 4. Kritische Engpässe -->
           <div class="pm-accordion-item">
             <button type="button" class="pm-acc-head" (click)="toggleAcc('bottlenecks')">
-              <span class="pm-acc-title">Engpässe (Kritischer Pfad)</span>
+              <span class="pm-acc-title">{{ 'analytics.accBottlenecks' | t }}</span>
               <span class="pm-acc-right">
-                <strong class="ws-mono">{{ metrics().cpm.criticalTaskIds.size }} kritische Vorgänge</strong>
-                <span class="ws-badge ws-badge-bad">Note {{ metrics().health.grade }} ({{ metrics().health.healthScore }}/100)</span>
+                <strong class="ws-mono">{{ 'analytics.criticalCount' | t : { count: metrics().cpm.criticalTaskIds.size } }}</strong>
+                <span class="ws-badge ws-badge-bad">{{ 'analytics.gradeLabel' | t : { grade: metrics().health.grade, score: metrics().health.healthScore } }}</span>
                 <span>{{ openAcc()['bottlenecks'] ? '▾' : '▸' }}</span>
               </span>
             </button>
             @if (openAcc()['bottlenecks']) {
               <div class="pm-acc-body">
                 <div class="pm-acc-grid">
-                  <div><span class="ws-muted">Kritische Aufgaben</span><strong>{{ metrics().cpm.criticalTaskIds.size }}</strong></div>
-                  <div><span class="ws-muted">Fehlende Logik</span><strong>{{ metrics().health.missingLogicCount }}</strong></div>
-                  <div><span class="ws-muted">Negativer Puffer</span><strong>{{ metrics().health.negativeFloatCount }}</strong></div>
-                  <div><span class="ws-muted">Hoher Puffer (&gt;44T)</span><strong>{{ metrics().health.highFloatCount }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.criticalTasks' | t }}</span><strong>{{ metrics().cpm.criticalTaskIds.size }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.missingLogic' | t }}</span><strong>{{ metrics().health.missingLogicCount }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.negativeFloat' | t }}</span><strong>{{ metrics().health.negativeFloatCount }}</strong></div>
+                  <div><span class="ws-muted">{{ 'analytics.highFloat' | t }}</span><strong>{{ metrics().health.highFloatCount }}</strong></div>
                 </div>
               </div>
             }
@@ -234,9 +239,9 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
         <!-- ADVANCED PM MODE: EVM KPI Cards + S-Curve + DCMA Health + PERT -->
         <div class="ws-kpi-grid" data-testid="analytics-advanced-panel">
           <div class="ws-kpi-card">
-            <span class="ws-kpi-label">Aufgaben / Links</span>
+            <span class="ws-kpi-label">{{ 'analytics.tasksLinksLabel' | t }}</span>
             <strong class="ws-kpi-value">{{ plan().tasks.length }} / {{ plan().links.length }}</strong>
-            <span class="ws-muted">Fortschritt: {{ Math.round(metrics().evm.projectProgressPercent) }}%</span>
+            <span class="ws-muted">{{ 'analytics.progressLabel' | t : { pct: Math.round(metrics().evm.projectProgressPercent) } }}</span>
           </div>
           <div class="ws-kpi-card">
             <span class="ws-kpi-label">EVM Indices (SPI / CPI)</span>
@@ -258,21 +263,21 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
         <!-- Full EVM Matrix + S-Curve SVG -->
         <div class="pm-adv-grid">
           <div class="ws-subcard">
-            <h4>Earned Value Management (ANSI/EIA-748) &amp; PERT</h4>
+            <h4>{{ 'analytics.evmTitle' | t }}</h4>
             <div class="pm-evm-metrics-grid">
-              <div><span>PV (Soll)</span><strong>{{ formatCurrency(metrics().evm.pv) }}</strong></div>
-              <div><span>EV (Wert)</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
-              <div><span>AC (Ist)</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
-              <div><span>SV (Planabw.)</span><strong>{{ formatCurrency(metrics().evm.sv) }}</strong></div>
-              <div><span>CV (Kostenabw.)</span><strong>{{ formatCurrency(metrics().evm.cv) }}</strong></div>
+              <div><span>{{ 'analytics.pv' | t }}</span><strong>{{ formatCurrency(metrics().evm.pv) }}</strong></div>
+              <div><span>{{ 'analytics.evShort' | t }}</span><strong>{{ formatCurrency(metrics().evm.ev) }}</strong></div>
+              <div><span>{{ 'analytics.acShort' | t }}</span><strong>{{ formatCurrency(metrics().evm.ac) }}</strong></div>
+              <div><span>{{ 'analytics.sv' | t }}</span><strong>{{ formatCurrency(metrics().evm.sv) }}</strong></div>
+              <div><span>{{ 'analytics.cv' | t }}</span><strong>{{ formatCurrency(metrics().evm.cv) }}</strong></div>
               <div><span>TCPI</span><strong>{{ metrics().evm.tcpi.toFixed(2) }}</strong></div>
-              <div><span>PERT Erwartet</span><strong>{{ metrics().pert.expectedProjectDurationDays.toFixed(1) }} T</strong></div>
-              <div><span>PERT σ</span><strong>{{ metrics().pert.standardDeviationDays.toFixed(1) }} T</strong></div>
+              <div><span>{{ 'analytics.pertExpected' | t }}</span><strong>{{ metrics().pert.expectedProjectDurationDays.toFixed(1) }} {{ 'analytics.dayUnit' | t }}</strong></div>
+              <div><span>PERT σ</span><strong>{{ metrics().pert.standardDeviationDays.toFixed(1) }} {{ 'analytics.dayUnit' | t }}</strong></div>
             </div>
             <!-- SVG S-Curve -->
             <div class="pm-scurve-wrap" data-testid="analytics-scurve">
-              <div class="ws-small ws-muted">Kumulative PV-S-Kurve vs. BAC (inkl. EV &amp; AC Statuspunkt)</div>
-              <svg viewBox="0 0 420 150" class="pm-svg-chart" role="img" aria-label="EVM S-Kurve">
+              <div class="ws-small ws-muted">{{ 'analytics.sCurveTitle' | t }}</div>
+              <svg viewBox="0 0 420 150" class="pm-svg-chart" role="img" [attr.aria-label]="'analytics.sCurveAria' | t">
                 <line x1="32" y1="18" x2="404" y2="18" stroke="var(--jantt-border-strong)" stroke-dasharray="4 3" />
                 <text x="36" y="13" fill="var(--jantt-text-muted)" font-size="9">BAC {{ formatCurrency(metrics().evm.bac) }}</text>
                 <polyline
@@ -290,15 +295,15 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           </div>
 
           <div class="ws-subcard">
-            <h4>DCMA Schedule Audit &amp; Integritätsprüfungen</h4>
+            <h4>{{ 'analytics.dcmaTitle' | t }}</h4>
             <div class="ws-table-wrap">
               <table class="ws-table">
                 <thead>
                   <tr>
-                    <th>Prüfpunkt</th>
-                    <th>Anzahl</th>
-                    <th>Zielwert</th>
-                    <th>Status</th>
+                    <th>{{ 'analytics.colCheck' | t }}</th>
+                    <th>{{ 'analytics.colCount' | t }}</th>
+                    <th>{{ 'analytics.colTarget' | t }}</th>
+                    <th>{{ 'analytics.colStatus' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -309,7 +314,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
                       <td class="ws-mono">{{ row.limitPct }}</td>
                       <td>
                         <span class="ws-badge" [class]="row.passed ? 'ws-badge-good' : 'ws-badge-warn'">
-                          {{ row.passed ? 'OK' : 'PRÜFEN' }}
+                          {{ row.passed ? ('analytics.checkOk' | t) : ('analytics.checkVerify' | t) }}
                         </span>
                       </td>
                     </tr>
@@ -324,7 +329,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
       <!-- Monte Carlo Interactive Simulation Panel -->
       <div class="ws-mc-controls">
         <label class="ws-inline-control ws-small">
-          <span>Durchläufe:</span>
+          <span>{{ 'analytics.mcIterations' | t }}</span>
           <select class="ws-select-sm" [value]="mcIterations()" (change)="mcIterations.set(Number($any($event.target).value))">
             <option [value]="500">500</option>
             <option [value]="1000">1.000</option>
@@ -333,11 +338,11 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
           </select>
         </label>
         <label class="ws-inline-control ws-small">
-          <span>Unsicherheit:</span>
+          <span>{{ 'analytics.mcUncertainty' | t }}</span>
           <select class="ws-select-sm" [value]="mcPreset()" (change)="mcPreset.set($any($event.target).value)">
-            <option value="low">Niedrig (−8% / +14%)</option>
-            <option value="standard">Standard (−20% / +35%)</option>
-            <option value="high">Hoch (−32% / +56%)</option>
+            <option value="low">{{ 'analytics.mcLow' | t }}</option>
+            <option value="standard">{{ 'analytics.mcStandard' | t }}</option>
+            <option value="high">{{ 'analytics.mcHigh' | t }}</option>
           </select>
         </label>
       </div>
@@ -345,19 +350,19 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
       @if (simulation(); as mc) {
         <div class="ws-mc-box" data-testid="ws-montecarlo-result">
           <div class="pm-mc-kpis">
-            <div><span>Basisdauer</span><strong>{{ mc.baselineDurationDays }} Tage ({{ mc.baselineCompletionDate }})</strong></div>
+            <div><span>{{ 'analytics.mcBaseline' | t }}</span><strong>{{ 'analytics.mcBaselineValue' | t : { days: mc.baselineDurationDays, date: mc.baselineCompletionDate } }}</strong></div>
             <div><span>P50</span><strong>{{ mc.percentiles['P50']?.completionDate || '—' }}</strong></div>
             <div><span>P80</span><strong>{{ mc.percentiles['P80']?.completionDate || '—' }}</strong></div>
             <div><span>P90</span><strong>{{ mc.percentiles['P90']?.completionDate || '—' }}</strong></div>
-            <div><span>Termintreue bis {{ plan().meta.end || 'Ziel' }}</span><strong>{{ onTimeProbability() }}%</strong></div>
-            <div><span>Pufferempfehlung (P90 − Basis)</span><strong>+{{ recommendedBufferDays() }} Tage</strong></div>
+            <div><span>{{ 'analytics.mcOnTime' | t : { date: plan().meta.end || ('analytics.mcTargetFallback' | t) } }}</span><strong>{{ onTimeProbability() }}%</strong></div>
+            <div><span>{{ 'analytics.mcBuffer' | t }}</span><strong>{{ 'analytics.mcBufferValue' | t : { days: recommendedBufferDays() } }}</strong></div>
           </div>
 
           <div class="pm-mc-visual-grid">
             <!-- SVG Histogram -->
             <div class="pm-mc-chart-box">
-              <div class="ws-small ws-muted">Endtermin-Verteilung ({{ mc.iterations }} Läufe)</div>
-              <svg viewBox="0 0 420 130" class="pm-svg-chart" role="img" aria-label="Monte-Carlo Histogramm">
+              <div class="ws-small ws-muted">{{ 'analytics.mcHistogramTitle' | t : { count: mc.iterations } }}</div>
+              <svg viewBox="0 0 420 130" class="pm-svg-chart" role="img" [attr.aria-label]="'analytics.mcHistogramAria' | t">
                 @for (bar of histogramBars(); track bar.idx) {
                   <rect
                     [attr.x]="bar.x"
@@ -373,7 +378,7 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
 
             <!-- Top 7 Risk Drivers -->
             <div class="pm-mc-drivers">
-              <div class="ws-small ws-muted">Top-Risikotreiber (Kritikalitätsindex)</div>
+              <div class="ws-small ws-muted">{{ 'analytics.mcRiskDrivers' | t }}</div>
               @for (drv of mc.taskCriticality.slice(0, 7); track drv.taskId) {
                 <div class="pm-driver-row">
                   <span class="ws-mono">{{ drv.taskId }}</span>
@@ -391,19 +396,19 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
       <!-- Quick Filter & Work Breakdown Table -->
       <div class="ws-subcard">
         <div class="pm-breakdown-head">
-          <h4>Work Breakdown &amp; Puffer-Analyse</h4>
+          <h4>{{ 'analytics.breakdownTitle' | t }}</h4>
           <div class="ws-filter-pills">
             <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'all'" (click)="quickFilter.set('all')">
-              Alle ({{ plan().tasks.length }})
+              {{ 'analytics.filterAll' | t : { count: plan().tasks.length } }}
             </button>
             <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'ready'" (click)="quickFilter.set('ready')">
-              Startbereit ({{ breakdownCounts().ready }})
+              {{ 'analytics.filterReady' | t : { count: breakdownCounts().ready } }}
             </button>
             <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'blocked'" (click)="quickFilter.set('blocked')">
-              Blockiert ({{ breakdownCounts().blocked }})
+              {{ 'analytics.filterBlocked' | t : { count: breakdownCounts().blocked } }}
             </button>
             <button type="button" class="ws-filter-pill" [class.is-active]="quickFilter() === 'critical'" (click)="quickFilter.set('critical')">
-              Kritische Engpässe ({{ breakdownCounts().critical }})
+              {{ 'analytics.filterCritical' | t : { count: breakdownCounts().critical } }}
             </button>
           </div>
         </div>
@@ -413,12 +418,12 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
             <thead>
               <tr>
                 <th>WBS</th>
-                <th>Aufgabe</th>
-                <th>Start → Ende</th>
-                <th>Puffer</th>
-                <th>Budget</th>
-                <th>Status</th>
-                <th>Fortschritt</th>
+                <th>{{ 'tasks.colTask' | t }}</th>
+                <th>{{ 'analytics.colDates' | t }}</th>
+                <th>{{ 'analytics.colFloat' | t }}</th>
+                <th>{{ 'analytics.colBudget' | t }}</th>
+                <th>{{ 'tasks.colStatus' | t }}</th>
+                <th>{{ 'tasks.colProgress' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -428,13 +433,13 @@ function computeHistogramOnTimeProbability(histogram: HistogramBin[], deadline: 
                   <td>
                     <strong>{{ row.task.title }}</strong>
                     @if (row.critical) {
-                      <span class="ws-badge ws-badge-bad" style="margin-left: 6px;">Kritisch</span>
+                      <span class="ws-badge ws-badge-bad" style="margin-left: 6px;">{{ 'analytics.criticalPill' | t }}</span>
                     }
                   </td>
                   <td class="ws-mono">{{ row.task.start }} → {{ row.task.end }}</td>
-                  <td class="ws-mono">{{ row.floatDays }} T</td>
+                  <td class="ws-mono">{{ row.floatDays }} {{ 'analytics.dayUnit' | t }}</td>
                   <td class="ws-mono">{{ formatCurrency(Number(row.task['estimatedCost'] ?? 0)) }}</td>
-                  <td>{{ getStatusDef(row.task['status']).label }}</td>
+                  <td>{{ getStatusMessageKeys(row.task['status']).labelKey | t }}</td>
                   <td class="ws-mono">{{ Math.round(Number(row.task['progress'] ?? 0) * 100) }}%</td>
                 </tr>
               }
@@ -452,7 +457,8 @@ export class AnalyticsViewComponent {
 
   protected readonly Math = Math;
   protected readonly Number = Number;
-  protected readonly getStatusDef = getStatusDef;
+  protected readonly getStatusMessageKeys = getStatusMessageKeys;
+  private readonly i18n = inject(I18nService);
 
   readonly mode = signal<AnalyticsMode>(readStoredMode());
   readonly showLeveling = signal(false);
@@ -541,17 +547,18 @@ export class AnalyticsViewComponent {
     }
     const outOfSeq = health.issues.filter((i) => i.type === 'out-of-sequence').length;
     const broken = health.issues.filter((i) => i.type === 'broken-chain').length;
+    const t = this.i18n.t;
     return [
-      { id: 'dcma1', label: 'DCMA #1 Fehlende Logik', count: health.missingLogicCount, limitPct: '≤ 5%', passed: health.missingLogicCount <= Math.max(1, Math.floor(tasks.length * 0.05)) },
-      { id: 'dcma2', label: 'DCMA #2 Vorlaufzeiten (Leads)', count: leads, limitPct: '0%', passed: leads === 0 },
-      { id: 'dcma3', label: 'DCMA #3 Nachlaufzeiten (Lags)', count: lags, limitPct: '≤ 5%', passed: lags === 0 },
-      { id: 'dcma4', label: 'DCMA #4 Nicht-FS-Beziehungen', count: nonFs, limitPct: '≤ 10%', passed: nonFs === 0 },
-      { id: 'dcma5', label: 'DCMA #5 Harte Terminsperren', count: lockedCount, limitPct: '≤ 5%', passed: lockedCount <= Math.max(2, Math.floor(tasks.length * 0.1)) },
-      { id: 'dcma6', label: 'DCMA #6 Hoher Puffer (>44T)', count: health.highFloatCount, limitPct: '≤ 5%', passed: health.highFloatCount === 0 },
-      { id: 'dcma7', label: 'DCMA #7 Negativer Puffer', count: health.negativeFloatCount, limitPct: '0%', passed: health.negativeFloatCount === 0 },
-      { id: 'dcma8', label: 'DCMA #8 Lange Vorgänge (>44T)', count: highDurationCount, limitPct: '≤ 5%', passed: highDurationCount === 0 },
-      { id: 'oos', label: 'Out-of-Sequence Fortschritt', count: outOfSeq, limitPct: '0', passed: outOfSeq === 0 },
-      { id: 'broken', label: 'Unterbrochene Kette / Krit. Pfad', count: broken, limitPct: `0 (${cpm.criticalPaths.length} Pfade)`, passed: broken === 0 }
+      { id: 'dcma1', label: t('analytics.dcma1'), count: health.missingLogicCount, limitPct: '≤ 5%', passed: health.missingLogicCount <= Math.max(1, Math.floor(tasks.length * 0.05)) },
+      { id: 'dcma2', label: t('analytics.dcma2'), count: leads, limitPct: '0%', passed: leads === 0 },
+      { id: 'dcma3', label: t('analytics.dcma3'), count: lags, limitPct: '≤ 5%', passed: lags === 0 },
+      { id: 'dcma4', label: t('analytics.dcma4'), count: nonFs, limitPct: '≤ 10%', passed: nonFs === 0 },
+      { id: 'dcma5', label: t('analytics.dcma5'), count: lockedCount, limitPct: '≤ 5%', passed: lockedCount <= Math.max(2, Math.floor(tasks.length * 0.1)) },
+      { id: 'dcma6', label: t('analytics.dcma6'), count: health.highFloatCount, limitPct: '≤ 5%', passed: health.highFloatCount === 0 },
+      { id: 'dcma7', label: t('analytics.dcma7'), count: health.negativeFloatCount, limitPct: '0%', passed: health.negativeFloatCount === 0 },
+      { id: 'dcma8', label: t('analytics.dcma8'), count: highDurationCount, limitPct: '≤ 5%', passed: highDurationCount === 0 },
+      { id: 'oos', label: t('analytics.dcmaOos'), count: outOfSeq, limitPct: '0', passed: outOfSeq === 0 },
+      { id: 'broken', label: t('analytics.dcmaBroken'), count: broken, limitPct: t('analytics.dcmaPaths', { count: cpm.criticalPaths.length }), passed: broken === 0 }
     ];
   });
 
@@ -676,10 +683,6 @@ export class AnalyticsViewComponent {
   }
 
   formatCurrency(amount: number): string {
-    return new Intl.NumberFormat('de-DE', {
-      style: 'currency',
-      currency: 'EUR',
-      maximumFractionDigits: 0
-    }).format(amount);
+    return this.i18n.formatCurrency(amount);
   }
 }

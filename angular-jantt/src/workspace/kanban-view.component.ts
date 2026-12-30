@@ -1,13 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input, output, signal } from '@angular/core';
+import '../i18n/register-de-workspace';
 import { calculateCriticalPath } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/t.pipe';
+import type { MessageKey } from '../i18n/translate';
 import {
   CORE_WORKFLOW_STATUSES,
   WORKFLOW_STATUS_DEFS,
   applyStatusToTask,
   getInitials,
   getPriorityInfo,
+  getPriorityMessageKey,
   getStatusDef,
+  getStatusMessageKeys,
   getTaskTags,
   normalizeWorkflowStatus,
   type TaskWorkflowStatus
@@ -20,47 +26,50 @@ interface SortRule {
   dir: 'asc' | 'desc';
 }
 
-const SORT_FIELD_LABELS: Record<SortField, string> = {
-  priority: 'Priorität',
-  start: 'Startdatum',
-  end: 'Enddatum',
-  wbs: 'WBS',
-  assignee: 'Verantwortlich',
-  progress: 'Fortschritt',
-  title: 'Aufgabe'
+const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
+  priority: 'kanban.sortPriority',
+  start: 'kanban.sortStart',
+  end: 'kanban.sortEnd',
+  wbs: 'kanban.sortWbs',
+  assignee: 'kanban.sortAssignee',
+  progress: 'kanban.sortProgress',
+  title: 'kanban.sortTitle'
 };
 
 @Component({
   selector: 'app-kanban-view',
   standalone: true,
+  imports: [TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrls: ['./styles/kanban-view.css', './styles/kanban-card.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="kb-shell" data-testid="ws-kanban-view">
       <!-- Multi-Rule Sort Bar & Workflow Mode Toggle -->
       <div class="kb-sort-bar">
         <div class="kb-sort-left">
-          <span class="kb-sort-label">⇅ SORTIERUNG:</span>
+          <span class="kb-sort-label">{{ 'kanban.sortLabel' | t }}</span>
           @for (rule of sortRules(); track $index; let i = $index) {
             <div class="kb-sort-chip" [attr.data-testid]="'kanban-sort-chip-' + i">
               <select
                 class="kb-sort-select"
-                [attr.aria-label]="'Sortierfeld ' + (i + 1)"
+                [attr.aria-label]="'kanban.sortFieldAria' | t : { index: i + 1 }"
                 (change)="updateSortField(i, $any($event.target).value)"
               >
                 @for (opt of sortFieldKeys; track opt) {
-                  <option [value]="opt" [selected]="rule.field === opt">{{ sortLabels[opt] }}</option>
+                  <option [value]="opt" [selected]="rule.field === opt">{{ sortLabelKeys[opt] | t }}</option>
                 }
               </select>
               <button
                 type="button"
                 class="kb-sort-dir-btn"
-                title="Richtung umkehren"
+                [title]="'kanban.sortDirTitle' | t"
                 (click)="toggleSortDir(i)"
               >
                 {{ rule.dir === 'asc' ? '↑' : '↓' }}
               </button>
               @if (sortRules().length > 1) {
-                <button type="button" class="kb-sort-del-btn" title="Regel entfernen" (click)="removeSortRule(i)">
+                <button type="button" class="kb-sort-del-btn" [title]="'kanban.sortRemoveTitle' | t" (click)="removeSortRule(i)">
                   ×
                 </button>
               }
@@ -73,14 +82,14 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
               data-testid="kanban-add-sort"
               (click)="addSortRule()"
             >
-              + Sortierung
+              {{ 'kanban.sortAdd' | t }}
             </button>
           }
         </div>
 
         <div class="kb-sort-right">
-          <span class="kb-col-mode-label">Spalten:</span>
-          <div class="ws-seg-group" role="group" aria-label="Kanban-Spaltenmodus">
+          <span class="kb-col-mode-label">{{ 'kanban.columnsLabel' | t }}</span>
+          <div class="ws-seg-group" role="group" [attr.aria-label]="'kanban.columnsAria' | t">
             <button
               type="button"
               class="ws-seg-btn"
@@ -88,7 +97,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
               data-testid="kanban-mode-core"
               (click)="showAllWorkflowCols.set(false)"
             >
-              Standard (4)
+              {{ 'kanban.columnsCore' | t }}
             </button>
             <button
               type="button"
@@ -97,7 +106,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
               data-testid="kanban-mode-all"
               (click)="showAllWorkflowCols.set(true)"
             >
-              Alle Workflow (11)
+              {{ 'kanban.columnsAll' | t }}
             </button>
           </div>
         </div>
@@ -109,6 +118,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
           @let colTasks = tasksForColumn(col.id);
           @let wipLimit = wipLimits()[col.id] ?? 0;
           @let isOverWip = wipLimit > 0 && colTasks.length > wipLimit;
+          @let colKeys = getStatusMessageKeys(col.id);
           <div
             class="kb-col"
             [class.is-drop-target]="dragOverStatus() === col.id"
@@ -120,14 +130,14 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
             <header class="kb-col-head">
               <div class="kb-col-title-wrap">
                 <span class="ws-dot" [style.background]="col.accent"></span>
-                <span class="kb-col-title">{{ col.shortLabel }}</span>
+                <span class="kb-col-title">{{ colKeys.shortKey | t }}</span>
               </div>
               <div class="kb-col-actions">
                 <button
                   type="button"
                   class="kb-wip-btn"
                   [class.is-over]="isOverWip"
-                  [title]="wipLimit > 0 ? 'WIP-Limit bearbeiten (aktuell ' + wipLimit + ')' : 'WIP-Limit festlegen'"
+                  [title]="wipLimit > 0 ? ('kanban.wipEdit' | t : { limit: wipLimit }) : ('kanban.wipSet' | t)"
                   (click)="editWipLimit(col.id, wipLimit)"
                 >
                   {{ colTasks.length }}@if (wipLimit > 0) {/{{ wipLimit }}}
@@ -136,7 +146,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                   <button
                     type="button"
                     class="kb-quick-add-btn"
-                    title="Aufgabe in dieser Spalte anlegen"
+                    [title]="'kanban.addInColTitle' | t"
                     [attr.data-testid]="'kanban-add-' + col.id"
                     (click)="quickAdd.emit(col.id)"
                   >
@@ -148,11 +158,12 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
 
             <div class="kb-cards">
               @if (dragOverStatus() === col.id) {
-                <div class="kb-drop-slot">Hier ablegen → {{ col.label }}</div>
+                <div class="kb-drop-slot">{{ 'kanban.dropHere' | t : { label: (colKeys.labelKey | t) } }}</div>
               }
               @for (task of colTasks; track task.id) {
                 @let statusDef = getStatusDef(task['status']);
                 @let prio = getPriorityInfo(task['priority']);
+                @let prioKey = getPriorityMessageKey(task['priority']);
                 @let progPct = Math.round((Number(task['progress'] ?? 0)) * 100);
                 @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
                 @let dimReason = evalResult().dimmedMap.get(task.id);
@@ -176,14 +187,14 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                       @if (dimReason) {
                         <span class="kb-dim-tag">{{ dimReason }}</span>
                       }
-                      <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                      <span class="kb-prio-pill" [class]="prio.cls">{{ prioKey | t }}</span>
                       @if (task['locked']) {
-                        <span class="kb-lock-badge" title="Termin gesperrt">🔒</span>
+                        <span class="kb-lock-badge" [title]="'kanban.lockedTitle' | t">🔒</span>
                       }
                       <button
                         type="button"
                         class="kb-open-btn"
-                        title="Aufgabendetails öffnen"
+                        [title]="'kanban.openDetailsTitle' | t"
                         [attr.data-testid]="'kanban-open-' + task.id"
                         (click)="taskSelect.emit(task.id)"
                       >
@@ -210,7 +221,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                       <button
                         type="button"
                         class="kb-card-title-btn"
-                        title="Klicken zum Umbenennen (oder › für Details)"
+                        [title]="'kanban.renameTitle' | t"
                         (click)="startInlineTitle(task)"
                       >
                         {{ task.title }}
@@ -231,7 +242,7 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
 
                   <!-- Progress / Complete Row -->
                   @if (statusDef.id === 'completed') {
-                    <div class="kb-complete-badge">✓ Abgeschlossen</div>
+                    <div class="kb-complete-badge">{{ 'kanban.completedBadge' | t }}</div>
                   } @else {
                     <div class="kb-prog-row">
                       <div class="kb-prog-track">
@@ -265,14 +276,14 @@ const SORT_FIELD_LABELS: Record<SortField, string> = {
                     >
                       @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
                         <option [value]="opt.id" [selected]="statusDef.id === opt.id">
-                          ● {{ opt.label }}
+                          ● {{ getStatusMessageKeys(opt.id).labelKey | t }}
                         </option>
                       }
                     </select>
                   </div>
                 </article>
               } @empty {
-                <div class="kb-empty">Keine Aufgaben in dieser Spalte</div>
+                <div class="kb-empty">{{ 'kanban.emptyCol' | t }}</div>
               }
             </div>
           </div>
@@ -293,12 +304,15 @@ export class KanbanViewComponent {
   protected readonly String = String;
   protected readonly WORKFLOW_STATUS_DEFS = WORKFLOW_STATUS_DEFS;
   protected readonly getStatusDef = getStatusDef;
+  protected readonly getStatusMessageKeys = getStatusMessageKeys;
   protected readonly getPriorityInfo = getPriorityInfo;
+  protected readonly getPriorityMessageKey = getPriorityMessageKey;
   protected readonly getInitials = getInitials;
   protected readonly getTaskTags = getTaskTags;
-  protected readonly sortLabels = SORT_FIELD_LABELS;
+  protected readonly sortLabelKeys = SORT_FIELD_KEYS;
   protected readonly sortFieldKeys: SortField[] = ['priority', 'start', 'end', 'wbs', 'assignee', 'progress', 'title'];
 
+  private readonly i18n = inject(I18nService);
   private readonly filterService = inject(WorkspaceFilterService);
 
   readonly showAllWorkflowCols = signal(false);
@@ -367,7 +381,7 @@ export class KanbanViewComponent {
   }
 
   categoryLabel(categoryKey?: string): string {
-    if (!categoryKey) return 'Allgemein';
+    if (!categoryKey) return this.i18n.t('common.general');
     return this.plan().categories?.[categoryKey]?.label ?? categoryKey;
   }
 
@@ -399,7 +413,7 @@ export class KanbanViewComponent {
   editWipLimit(colId: TaskWorkflowStatus, current: number): void {
     if (this.readOnly() || typeof window === 'undefined') return;
     const inputVal = window.prompt(
-      `WIP-Limit für Spalte "${colId}" (0 = kein Limit):`,
+      this.i18n.t('kanban.wipPrompt', { col: colId }),
       String(current)
     );
     if (inputVal === null) return;

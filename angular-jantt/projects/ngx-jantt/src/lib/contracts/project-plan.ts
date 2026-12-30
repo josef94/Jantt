@@ -148,6 +148,7 @@ export interface RendererBridgeOptions {
   autoCascade: boolean;
   canEditLocks: boolean;
   theme?: string;
+  themeMode?: 'light' | 'dark';
 }
 
 export interface RendererBridgeCallbacks {

@@ -1,0 +1,222 @@
+/* 2-Pane Notes Workspace (detail styles; outer grid shell stays in styles.css) */
+.ws-note-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.ws-note-item-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-note-item-preview {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--jantt-text-muted);
+}
+
+.ws-note-item-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--jantt-font-mono);
+  font-size: 10.5px;
+  color: var(--jantt-text-muted);
+}
+
+.ws-notes-detail {
+  display: flex;
+  flex-direction: column;
+  background: var(--jantt-bg);
+  overflow-y: auto;
+}
+
+.ws-note-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 22px;
+  background: var(--jantt-surface);
+  border-bottom: 1px solid var(--jantt-border-subtle);
+}
+
+.ws-note-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ws-note-sheet {
+  width: 100%;
+  max-width: 840px;
+  margin: 22px auto;
+  padding: 22px 24px;
+  border-radius: 12px;
+  border: 1px solid var(--jantt-border-subtle);
+  background: var(--jantt-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ws-note-title-input {
+  border: none;
+  border-bottom: 1px solid var(--jantt-border-subtle);
+  padding-bottom: 8px;
+  background: transparent;
+  color: var(--jantt-text);
+  font-family: var(--jantt-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  outline: none;
+  width: 100%;
+}
+
+.ws-note-timestamps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-note-tags-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--jantt-border-subtle);
+  border-radius: 8px;
+  background: var(--jantt-bg);
+}
+
+.ws-tag-input {
+  border: none;
+  background: transparent;
+  color: var(--jantt-text);
+  font-size: 12px;
+  outline: none;
+  min-width: 160px;
+}
+
+.ws-tag-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 2px;
+}
+
+.ws-note-editor-wrap {
+  position: relative;
+}
+
+.ws-mention-popup {
+  position: absolute;
+  left: 12px;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  min-width: 240px;
+  border-radius: 8px;
+  border: 1px solid var(--jantt-border);
+  background: var(--jantt-surface-solid);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-mention-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: var(--jantt-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ws-mention-opt:hover {
+  background: var(--jantt-surface-hover);
+}
+
+.ws-note-md-preview {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--jantt-border-subtle);
+  background: var(--jantt-bg);
+  min-height: 220px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.ws-note-mention {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.ws-note-mention.is-person {
+  background: color-mix(in srgb, var(--jantt-accent) 14%, transparent);
+  color: var(--jantt-accent);
+}
+
+.ws-note-mention.is-task {
+  background: color-mix(in srgb, var(--jantt-status-good) 14%, transparent);
+  color: var(--jantt-status-good);
+  font-family: var(--jantt-font-mono);
+}
+
+.ws-md-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--jantt-surface-hover);
+  font-family: var(--jantt-font-mono);
+  font-size: 12px;
+}
+
+.ws-note-attached {
+  padding-top: 12px;
+  border-top: 1px solid var(--jantt-border-subtle);
+}
+
+.ws-note-attached-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--jantt-text-muted);
+  margin-bottom: 8px;
+}
+
+.ws-note-attached-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ws-attached-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--jantt-border);
+  background: var(--jantt-bg);
+  font-size: 11.5px;
+}
+
+.ws-notes-empty {
+  padding: 40px;
+  text-align: center;
+}

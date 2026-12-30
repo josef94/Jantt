@@ -1,12 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, effect, inject, input, output, signal } from '@angular/core';
+import '../i18n/register-de-workspace';
 import { addDays, calculateCriticalPath } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/t.pipe';
 import {
   WORKFLOW_STATUS_DEFS,
   applyStatusToTask,
   getInitials,
   getPriorityInfo,
+  getPriorityMessageKey,
   getStatusDef,
+  getStatusMessageKeys,
   getTaskTags,
   normalizeWorkflowStatus
 } from './board-statuses';
@@ -16,18 +21,18 @@ import { WorkspaceFilterService } from './workspace-filter.service';
 @Component({
   selector: 'app-tasks-view',
   standalone: true,
-  imports: [ResourceLevelingPanelComponent],
+  imports: [ResourceLevelingPanelComponent, TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './styles/tasks-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ws-panel ws-tasks-shell" data-testid="ws-tasks-view">
       <!-- Playground Summary Header Card -->
       <div class="ws-tasks-hero">
         <div class="ws-tasks-hero-left">
-          <h3 class="ws-section-title">Aufgaben & Checkliste</h3>
+          <h3 class="ws-section-title">{{ 'tasks.title' | t }}</h3>
           <p class="ws-muted ws-small">
-            {{ filteredTasks().length }} von {{ plan().tasks.length }} Aufgaben •
-            {{ completedCount() }} erledigt •
-            {{ inProgressCount() }} in Arbeit
+            {{ 'tasks.summary' | t : { filtered: filteredTasks().length, total: plan().tasks.length, completed: completedCount(), inProgress: inProgressCount() } }}
           </p>
         </div>
 
@@ -39,18 +44,18 @@ import { WorkspaceFilterService } from './workspace-filter.service';
             data-testid="tasks-toggle-leveling"
             (click)="showLeveling.set(!showLeveling())"
           >
-            Ressourcenausgleich
+            {{ 'tasks.leveling' | t }}
           </button>
 
           <input
             type="search"
             class="ws-search-input"
-            placeholder="Aufgaben, WBS oder Verantwortliche suchen…"
+            [placeholder]="'tasks.searchPlaceholder' | t"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
           />
 
-          <div class="ws-seg-group" role="group" aria-label="Darstellung">
+          <div class="ws-seg-group" role="group" [attr.aria-label]="'tasks.layoutAria' | t">
             <button
               type="button"
               class="ws-seg-btn"
@@ -58,7 +63,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               data-testid="tasks-layout-table"
               (click)="layoutMode.set('table')"
             >
-              Tabelle
+              {{ 'tasks.layoutTable' | t }}
             </button>
             <button
               type="button"
@@ -67,7 +72,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               data-testid="tasks-layout-cards"
               (click)="layoutMode.set('cards')"
             >
-              Karten
+              {{ 'tasks.layoutCards' | t }}
             </button>
           </div>
 
@@ -78,7 +83,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               data-testid="tasks-add-btn"
               (click)="addTaskRequest.emit()"
             >
-              + Aufgabe
+              {{ 'common.add' | t }}
             </button>
           }
         </div>
@@ -101,7 +106,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
           [class.is-active]="selectedCategory() === 'all'"
           (click)="selectedCategory.set('all')"
         >
-          Alle ({{ plan().tasks.length }})
+          {{ 'tasks.allFilter' | t : { count: plan().tasks.length } }}
         </button>
         @for (cat of categoryEntries(); track cat.key) {
           <button
@@ -120,25 +125,25 @@ import { WorkspaceFilterService } from './workspace-filter.service';
       @if (selectedIds().length > 0 && !readOnly()) {
         <div class="ws-bulk-bar" data-testid="tasks-bulk-bar">
           <div class="ws-bulk-left">
-            <strong>{{ selectedIds().length }} ausgewählt</strong>
-            <button type="button" class="ws-btn ws-btn-sm" (click)="selectAllVisible()">Alle sichtbaren</button>
-            <button type="button" class="ws-btn ws-btn-sm" (click)="selectedIds.set([])">Auswahl aufheben</button>
+            <strong>{{ 'tasks.selectedCount' | t : { count: selectedIds().length } }}</strong>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="selectAllVisible()">{{ 'tasks.selectAllVisible' | t }}</button>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="selectedIds.set([])">{{ 'tasks.clearSelection' | t }}</button>
           </div>
           <div class="ws-bulk-right">
             <select
               class="ws-select-sm"
-              aria-label="Massen-Status setzen"
+              [attr.aria-label]="'tasks.bulkStatusAria' | t"
               (change)="bulkSetStatus($any($event.target).value); $any($event.target).value = ''"
             >
-              <option value="">Status setzen…</option>
+              <option value="">{{ 'tasks.bulkStatusPlaceholder' | t }}</option>
               @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
-                <option [value]="opt.id">{{ opt.label }}</option>
+                <option [value]="opt.id">{{ getStatusMessageKeys(opt.id).labelKey | t }}</option>
               }
             </select>
-            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(-1)">−1 Tag</button>
-            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(1)">+1 Tag</button>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(-1)">{{ 'tasks.shiftMinus' | t }}</button>
+            <button type="button" class="ws-btn ws-btn-sm" (click)="bulkShiftDates(1)">{{ 'tasks.shiftPlus' | t }}</button>
             <button type="button" class="ws-btn ws-btn-sm ws-btn-danger-outline" (click)="bulkDelete()">
-              Löschen
+              {{ 'common.delete' | t }}
             </button>
           </div>
         </div>
@@ -154,21 +159,21 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                   <th style="width: 32px;">
                     <input
                       type="checkbox"
-                      aria-label="Alle auswählen"
+                      [attr.aria-label]="'tasks.selectAllAria' | t"
                       [checked]="allVisibleSelected()"
                       (change)="toggleSelectAll()"
                     />
                   </th>
                 }
                 <th style="width: 36px;">✓</th>
-                <th>WBS / ID</th>
-                <th>Aufgabe</th>
-                <th>Kategorie</th>
-                <th>Priorität</th>
-                <th>Verantwortlich</th>
-                <th>Zeitraum</th>
-                <th>Status</th>
-                <th>Fortschritt</th>
+                <th>{{ 'tasks.colWbs' | t }}</th>
+                <th>{{ 'tasks.colTask' | t }}</th>
+                <th>{{ 'tasks.colCategory' | t }}</th>
+                <th>{{ 'tasks.colPriority' | t }}</th>
+                <th>{{ 'tasks.colAssignee' | t }}</th>
+                <th>{{ 'tasks.colDates' | t }}</th>
+                <th>{{ 'tasks.colStatus' | t }}</th>
+                <th>{{ 'tasks.colProgress' | t }}</th>
                 @if (!readOnly()) {
                   <th style="width: 44px;"></th>
                 }
@@ -178,6 +183,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               @for (task of filteredTasks(); track task.id) {
                 @let statusDef = getStatusDef(task['status']);
                 @let prio = getPriorityInfo(task['priority']);
+                @let prioKey = getPriorityMessageKey(task['priority']);
                 @let progPct = Math.round(Number(task['progress'] ?? 0) * 100);
                 @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
                 @let dimReason = evalResult().dimmedMap.get(task.id);
@@ -186,7 +192,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                     <td>
                       <input
                         type="checkbox"
-                        [attr.aria-label]="'Auswählen: ' + task.title"
+                        [attr.aria-label]="'tasks.selectRowAria' | t : { title: task.title }"
                         [checked]="selectedIds().includes(task.id)"
                         (change)="toggleRowSelection(task.id)"
                       />
@@ -198,7 +204,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       class="ws-check-btn"
                       [class.is-checked]="statusDef.id === 'completed'"
                       [disabled]="readOnly()"
-                      [title]="statusDef.id === 'completed' ? 'Als offen markieren' : 'Als erledigt markieren'"
+                      [title]="statusDef.id === 'completed' ? ('tasks.markOpen' | t) : ('tasks.markDone' | t)"
                       [attr.data-testid]="'tasks-toggle-done-' + task.id"
                       (click)="toggleCompletion(task)"
                     >
@@ -219,7 +225,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       {{ task.title }}
                     </button>
                     @if (task['locked']) {
-                      <span class="ws-pill-mini" title="Termin gesperrt">🔒</span>
+                      <span class="ws-pill-mini" [title]="'kanban.lockedTitle' | t">🔒</span>
                     }
                     @if (dimReason) {
                       <span class="kb-dim-tag">{{ dimReason }}</span>
@@ -232,7 +238,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                     </span>
                   </td>
                   <td>
-                    <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                    <span class="kb-prio-pill" [class]="prio.cls">{{ prioKey | t }}</span>
                   </td>
                   <td>
                     <span class="ws-assignee-inline">
@@ -252,7 +258,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       (change)="updateStatus(task, $any($event.target).value)"
                     >
                       @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
-                        <option [value]="opt.id" [selected]="statusDef.id === opt.id">{{ opt.label }}</option>
+                        <option [value]="opt.id" [selected]="statusDef.id === opt.id">{{ getStatusMessageKeys(opt.id).labelKey | t }}</option>
                       }
                     </select>
                   </td>
@@ -269,7 +275,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       <button
                         type="button"
                         class="ws-icon-danger-btn"
-                        title="Aufgabe löschen"
+                        [title]="'tasks.deleteTitle' | t"
                         (click)="deleteTask(task.id)"
                       >
                         🗑
@@ -279,7 +285,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="11" class="ws-muted">Keine passenden Aufgaben gefunden.</td>
+                  <td colspan="11" class="ws-muted">{{ 'tasks.empty' | t }}</td>
                 </tr>
               }
             </tbody>
@@ -291,6 +297,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
           @for (task of filteredTasks(); track task.id) {
             @let statusDef = getStatusDef(task['status']);
             @let prio = getPriorityInfo(task['priority']);
+            @let prioKey = getPriorityMessageKey(task['priority']);
             @let progPct = Math.round(Number(task['progress'] ?? 0) * 100);
             @let catColor = task.color || plan().categories?.[task.category ?? '']?.color || '#036A9E';
             @let dimReason = evalResult().dimmedMap.get(task.id);
@@ -308,7 +315,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                 </span>
                 <div class="ws-task-card-badges">
                   <span class="kb-wbs-pill">{{ task['wbs'] || task.id }}</span>
-                  <span class="kb-prio-pill" [class]="prio.cls">{{ prio.label }}</span>
+                  <span class="kb-prio-pill" [class]="prio.cls">{{ prioKey | t }}</span>
                   <button
                     type="button"
                     class="ws-quick-done-btn"
@@ -316,7 +323,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                     [disabled]="readOnly()"
                     (click)="toggleCompletion(task)"
                   >
-                    {{ statusDef.id === 'completed' ? '✓ Erledigt' : 'Erledigen' }}
+                    {{ statusDef.id === 'completed' ? ('tasks.doneShort' | t) : ('tasks.markDoneShort' | t) }}
                   </button>
                 </div>
               </div>
@@ -342,7 +349,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               </div>
 
               @if (statusDef.id === 'completed') {
-                <div class="kb-complete-badge">✓ Abgeschlossen</div>
+                <div class="kb-complete-badge">{{ 'kanban.completedBadge' | t }}</div>
               } @else {
                 <div class="kb-prog-row">
                   <div class="kb-prog-track">
@@ -369,18 +376,18 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                   (change)="updateStatus(task, $any($event.target).value)"
                 >
                   @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
-                    <option [value]="opt.id" [selected]="statusDef.id === opt.id">● {{ opt.label }}</option>
+                    <option [value]="opt.id" [selected]="statusDef.id === opt.id">● {{ getStatusMessageKeys(opt.id).labelKey | t }}</option>
                   }
                 </select>
                 @if (!readOnly()) {
-                  <button type="button" class="ws-icon-danger-btn" title="Löschen" (click)="deleteTask(task.id)">
+                  <button type="button" class="ws-icon-danger-btn" [title]="'common.delete' | t" (click)="deleteTask(task.id)">
                     🗑
                   </button>
                 }
               </div>
             </article>
           } @empty {
-            <p class="ws-muted">Keine passenden Aufgaben gefunden.</p>
+            <p class="ws-muted">{{ 'tasks.empty' | t }}</p>
           }
         </div>
       }
@@ -398,10 +405,13 @@ export class TasksViewComponent {
   protected readonly Number = Number;
   protected readonly WORKFLOW_STATUS_DEFS = WORKFLOW_STATUS_DEFS;
   protected readonly getStatusDef = getStatusDef;
+  protected readonly getStatusMessageKeys = getStatusMessageKeys;
   protected readonly getPriorityInfo = getPriorityInfo;
+  protected readonly getPriorityMessageKey = getPriorityMessageKey;
   protected readonly getInitials = getInitials;
   protected readonly getTaskTags = getTaskTags;
 
+  private readonly i18n = inject(I18nService);
   private readonly filterService = inject(WorkspaceFilterService);
 
   readonly query = signal('');
@@ -478,7 +488,7 @@ export class TasksViewComponent {
   });
 
   categoryLabel(key?: string): string {
-    if (!key) return 'Allgemein';
+    if (!key) return this.i18n.t('common.general');
     return this.plan().categories?.[key]?.label ?? key;
   }
 

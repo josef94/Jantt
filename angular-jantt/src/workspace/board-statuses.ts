@@ -100,6 +100,73 @@ export function getPriorityInfo(raw: unknown): {
   }
 }
 
+export function getStatusMessageKeys(raw: unknown): {
+  labelKey:
+    | 'status.notStarted'
+    | 'status.inProgress'
+    | 'status.waiting'
+    | 'status.onHold'
+    | 'status.attentionNeeded'
+    | 'status.blocked'
+    | 'status.submitted'
+    | 'status.completed'
+    | 'status.skipped'
+    | 'status.canceled'
+    | 'status.aborted';
+  shortKey:
+    | 'status.notStartedShort'
+    | 'status.inProgressShort'
+    | 'status.waitingShort'
+    | 'status.onHoldShort'
+    | 'status.attentionNeededShort'
+    | 'status.blockedShort'
+    | 'status.submittedShort'
+    | 'status.completedShort'
+    | 'status.skippedShort'
+    | 'status.canceledShort'
+    | 'status.abortedShort';
+} {
+  switch (normalizeWorkflowStatus(raw)) {
+    case 'in-progress':
+      return { labelKey: 'status.inProgress', shortKey: 'status.inProgressShort' };
+    case 'waiting':
+      return { labelKey: 'status.waiting', shortKey: 'status.waitingShort' };
+    case 'on-hold':
+      return { labelKey: 'status.onHold', shortKey: 'status.onHoldShort' };
+    case 'attention-needed':
+      return { labelKey: 'status.attentionNeeded', shortKey: 'status.attentionNeededShort' };
+    case 'blocked':
+      return { labelKey: 'status.blocked', shortKey: 'status.blockedShort' };
+    case 'submitted':
+      return { labelKey: 'status.submitted', shortKey: 'status.submittedShort' };
+    case 'completed':
+      return { labelKey: 'status.completed', shortKey: 'status.completedShort' };
+    case 'skipped':
+      return { labelKey: 'status.skipped', shortKey: 'status.skippedShort' };
+    case 'canceled':
+      return { labelKey: 'status.canceled', shortKey: 'status.canceledShort' };
+    case 'aborted':
+      return { labelKey: 'status.aborted', shortKey: 'status.abortedShort' };
+    default:
+      return { labelKey: 'status.notStarted', shortKey: 'status.notStartedShort' };
+  }
+}
+
+export function getPriorityMessageKey(
+  raw: unknown
+): 'priority.urgent' | 'priority.high' | 'priority.medium' | 'priority.low' {
+  switch (getPriorityInfo(raw).id) {
+    case 'urgent':
+      return 'priority.urgent';
+    case 'high':
+      return 'priority.high';
+    case 'low':
+      return 'priority.low';
+    default:
+      return 'priority.medium';
+  }
+}
+
 export function getTaskTags(task: ProjectTask): string[] {
   const raw = task['tags'];
   if (!Array.isArray(raw)) return [];

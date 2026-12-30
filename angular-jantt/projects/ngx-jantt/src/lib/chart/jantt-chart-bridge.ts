@@ -1,6 +1,7 @@
 import { getTheme, renderJantt } from '@jantt/core';
 import type { JanttData, JanttInstance, JanttOptions, Task } from '@jantt/core';
 import type { RendererBridgeCallbacks, RendererBridgeOptions } from '../contracts/project-plan';
+import { isPilandaThemePreset } from '../theme/theme';
 
 /**
  * Encapsulates `@jantt/core`'s `renderJantt`, `update()`, and `destroy()`
@@ -89,12 +90,16 @@ export class JanttChartBridge {
   }
 
   private buildJanttOptions(): JanttOptions {
-    const themeDef = getTheme(this.currentOptions.theme || 'swiss-light');
+    const themeId = this.currentOptions.theme || 'pilanda';
+    const isPilanda = isPilandaThemePreset(themeId);
+    const themeDef = isPilanda ? undefined : getTheme(themeId);
+    const modeClass =
+      this.currentOptions.themeMode === 'dark' ? 'jantt-theme-dark' : 'jantt-theme-light';
     return {
       readOnly: this.currentOptions.readOnly,
       autoCascade: this.currentOptions.autoCascade,
-      theme: themeDef?.vars,
-      themeClassName: themeDef?.className ?? 'jantt-theme-light',
+      theme: isPilanda ? undefined : themeDef?.vars,
+      themeClassName: isPilanda ? modeClass : (themeDef?.className ?? 'jantt-theme-light'),
       viewport: {
         autoCascade: this.currentOptions.autoCascade
       },

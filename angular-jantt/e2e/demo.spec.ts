@@ -297,4 +297,40 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
     await expect(dialog.getByTestId('ngx-jantt-input-title')).toHaveValue('Lokal Gespeichert Rev 2');
     await dialog.getByTestId('ngx-jantt-dialog-cancel').click();
   });
+
+  test('D9. Pilanda i18n (de-AT -> en -> de-AT) und externes Theme/Density umschalten', async ({ page }) => {
+    await page.goto(DEMO_URL);
+    await page.getByTestId('demo-reset').click();
+
+    // Default Pilanda Light & German (AT)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de-AT');
+    await expect(page.getByTestId('ws-theme-select')).toHaveValue('pilanda-light');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+    await expect(page.getByTestId('ws-tab-tasks')).toContainText('Aufgaben');
+    await expect(page.getByTestId('ngx-jantt-meta-end')).toContainText('Projektende');
+
+    // Switch live to English -> updates <html>, tabs, ngx-jantt header, and slide-over dialog
+    await page.getByTestId('ws-lang-select').selectOption('en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByTestId('ws-tab-tasks')).toContainText('Tasks');
+    await expect(page.getByTestId('ngx-jantt-meta-end')).toContainText('Project end');
+    await page.locator('.jantt-task-bar[data-task-id="A"]').click();
+    await expect(page.getByTestId('ngx-jantt-dialog')).toContainText('Save');
+    await page.getByTestId('ngx-jantt-dialog-cancel').click();
+
+    // Switch Pilanda Dark & Comfortable density
+    await page.getByTestId('ws-theme-select').selectOption('pilanda-dark');
+    await page.getByTestId('ws-density-select').selectOption('comfortable');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-density', 'comfortable');
+    await expect(page.locator('ngx-jantt')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('ngx-jantt')).toHaveAttribute('data-density', 'comfortable');
+
+    // Switch back to German (AT)
+    await page.getByTestId('ws-lang-select').selectOption('de-AT');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de-AT');
+    await expect(page.getByTestId('ws-tab-tasks')).toContainText('Aufgaben');
+    await expect(page.getByTestId('ngx-jantt-meta-end')).toContainText('Projektende');
+  });
 });

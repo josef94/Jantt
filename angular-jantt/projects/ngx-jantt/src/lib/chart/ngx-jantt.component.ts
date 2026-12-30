@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   ElementRef,
   OnDestroy,
   ViewEncapsulation,
@@ -21,6 +22,14 @@ import {
   type JanttLocale,
   type NgxJanttLabels
 } from '../i18n/messages';
+import { injectJanttLocale, injectJanttStrings } from '../i18n/providers';
+import {
+  injectJanttThemeConfig,
+  isPilandaThemePreset,
+  resolvePilandaForcedMode,
+  type JanttDensity,
+  type JanttThemeMode
+} from '../theme/theme';
 import { inspectPlanSupport } from '../rules/schedule-rules';
 import { JanttChartBridge } from './jantt-chart-bridge';
 import {
@@ -167,21 +176,60 @@ export class NgxJanttComponent implements OnDestroy {
   readonly saving = input<boolean>(false);
   readonly useBuiltInDialog = input<boolean>(true);
   readonly canEditLocks = input<boolean>(false);
-  readonly theme = input<string>('swiss-light');
+  readonly theme = input<string | undefined>(undefined);
+  readonly density = input<JanttDensity | undefined>(undefined);
+  readonly brandColor = input<string | undefined>(undefined);
+  readonly themeTokens = input<Readonly<Record<string, string>> | undefined>(undefined);
   readonly rule = input<PlanRule | undefined>(undefined);
   readonly autoCascade = input<boolean>(true);
-  readonly locale = input<JanttLocale>('de');
+  readonly locale = input<JanttLocale | undefined>(undefined);
   readonly labels = input<Partial<NgxJanttLabels> | undefined>(undefined);
 
   readonly planChange = output<ProjectPlan>();
   readonly taskSelected = output<ProjectTask>();
   readonly failed = output<JanttFailureEvent>();
 
-  protected readonly resolvedLabels = computed(() =>
-    resolveJanttLabels(this.locale(), this.labels())
+  private readonly doc = inject(DOCUMENT);
+  private readonly injectedLocale = injectJanttLocale();
+  private readonly injectedStrings = injectJanttStrings();
+  private readonly injectedThemeConfig = injectJanttThemeConfig();
+
+  private readonly documentThemeMode = signal<JanttThemeMode>(this.readDocumentThemeMode());
+
+  protected readonly effectiveLocale = computed<JanttLocale>(
+    () => this.locale() ?? this.injectedLocale()
   );
+  protected readonly effectiveTheme = computed<string>(
+    () => this.theme() ?? this.injectedThemeConfig().preset ?? 'pilanda'
+  );
+  protected readonly effectiveDensity = computed<JanttDensity | undefined>(
+    () => this.density() ?? this.injectedThemeConfig().density
+  );
+  protected readonly effectiveBrandColor = computed<string | undefined>(
+    () => (this.brandColor() ?? this.injectedThemeConfig().brandColor)?.trim() || undefined
+  );
+  protected readonly effectiveThemeTokens = computed<Readonly<Record<string, string>>>(() => ({
+    ...(this.injectedThemeConfig().tokens ?? {}),
+    ...(this.themeTokens() ?? {})
+  }));
+  protected readonly effectiveThemeMode = computed<JanttThemeMode>(() => {
+    const activeTheme = this.effectiveTheme();
+    if (isPilandaThemePreset(activeTheme)) {
+      const forced = resolvePilandaForcedMode(activeTheme, this.injectedThemeConfig().mode);
+      return forced ?? this.documentThemeMode();
+    }
+    return getTheme(activeTheme)?.mode === 'dark' ? 'dark' : 'light';
+  });
+
+  protected readonly resolvedLabels = computed(() => {
+    const inputLabels = this.labels();
+    const diLabels = this.injectedStrings;
+    const merged: Partial<NgxJanttLabels> | undefined =
+      diLabels || inputLabels ? { ...(diLabels ?? {}), ...(inputLabels ?? {}) } : undefined;
+    return resolveJanttLabels(this.effectiveLocale(), merged);
+  });
   protected readonly supportStatus = computed(() =>
-    inspectPlanSupport(this.plan(), this.locale())
+    inspectPlanSupport(this.plan(), this.effectiveLocale())
   );
   protected readonly effectiveReadOnly = computed(
     () => this.readOnly() || this.saving() || !this.supportStatus().supported
@@ -200,6 +248,9 @@ export class NgxJanttComponent implements OnDestroy {
 
   private readonly chartHostRef = viewChild<ElementRef<HTMLElement>>('chartHost');
   private bridge: JanttChartBridge | null = null;
+  private themeObserver: MutationObserver | null = null;
+  private appliedThemeVarKeys: string[] = [];
+  private appliedTokenKeys: string[] = [];
   private isBrowserReady = false;
   private lastPlanId: string | null = null;
   private lastPlanRef: ProjectPlan | null = null;
@@ -211,7 +262,13 @@ export class NgxJanttComponent implements OnDestroy {
   constructor() {
     afterNextRender(() => {
       this.isBrowserReady = true;
-      this.applyHostThemeVars(this.theme());
+      this.startDocumentThemeObserver();
+      this.applyHostThemeVars(
+        this.effectiveTheme(),
+        this.effectiveDensity(),
+        this.effectiveBrandColor(),
+        this.effectiveThemeTokens()
+      );
       this.mountChart();
     });
 
@@ -221,9 +278,13 @@ export class NgxJanttComponent implements OnDestroy {
       const isSaving = this.saving();
       const cascade = this.effectiveAutoCascade();
       const editLocks = this.canEditLocks();
-      const activeTheme = this.theme();
+      const activeTheme = this.effectiveTheme();
+      const activeMode = this.effectiveThemeMode();
+      const activeDensity = this.effectiveDensity();
+      const activeBrand = this.effectiveBrandColor();
+      const activeTokens = this.effectiveThemeTokens();
 
-      this.applyHostThemeVars(activeTheme);
+      this.applyHostThemeVars(activeTheme, activeDensity, activeBrand, activeTokens);
 
       if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
         this.activeDialog.set(null);
@@ -260,13 +321,16 @@ export class NgxJanttComponent implements OnDestroy {
           readOnly: ro,
           autoCascade: cascade,
           canEditLocks: editLocks,
-          theme: activeTheme
+          theme: activeTheme,
+          themeMode: activeMode
         });
       }
     });
   }
 
   ngOnDestroy(): void {
+    this.themeObserver?.disconnect();
+    this.themeObserver = null;
     this.bridge?.destroy();
     this.bridge = null;
   }
@@ -338,7 +402,7 @@ export class NgxJanttComponent implements OnDestroy {
         : event;
     const outcome = processDialogSave(effectiveEvent, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
-      locale: this.locale()
+      locale: this.effectiveLocale()
     });
     if (!outcome.ok) {
       const failure = outcome.failure ?? {
@@ -362,16 +426,99 @@ export class NgxJanttComponent implements OnDestroy {
     this.restoreFocusOrigin();
   }
 
-  private applyHostThemeVars(themeId: string): void {
+  private readDocumentThemeMode(): JanttThemeMode {
+    const attr = this.doc?.documentElement?.getAttribute('data-theme')?.toLowerCase();
+    return attr === 'dark' ? 'dark' : 'light';
+  }
+
+  private startDocumentThemeObserver(): void {
+    if (typeof MutationObserver === 'undefined' || !this.doc?.documentElement) return;
+    this.documentThemeMode.set(this.readDocumentThemeMode());
+    this.themeObserver?.disconnect();
+    this.themeObserver = new MutationObserver(() => {
+      const nextMode = this.readDocumentThemeMode();
+      if (this.documentThemeMode() !== nextMode) {
+        this.documentThemeMode.set(nextMode);
+      }
+    });
+    this.themeObserver.observe(this.doc.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
+  }
+
+  private applyHostThemeVars(
+    themeId: string,
+    density?: JanttDensity,
+    brandColor?: string,
+    customTokens?: Readonly<Record<string, string>>
+  ): void {
     const el = this.hostRef.nativeElement;
     if (!el?.style) return;
-    const themeDef = getTheme(themeId || 'swiss-light');
-    if (!themeDef) return;
-    for (const [key, value] of Object.entries(themeDef.vars)) {
-      el.style.setProperty(key, value);
+
+    // 1. Clean up any previously applied legacy @jantt/core inline vars
+    for (const key of this.appliedThemeVarKeys) {
+      el.style.removeProperty(key);
     }
-    el.dataset['ngxJanttTheme'] = themeDef.id;
-    el.dataset['ngxJanttMode'] = themeDef.mode;
+    this.appliedThemeVarKeys = [];
+
+    // 2. Clean up any previously applied custom token overrides
+    for (const key of this.appliedTokenKeys) {
+      el.style.removeProperty(key);
+    }
+    this.appliedTokenKeys = [];
+
+    const normalizedTheme = themeId || 'pilanda';
+    if (isPilandaThemePreset(normalizedTheme)) {
+      const forcedMode = resolvePilandaForcedMode(normalizedTheme, this.injectedThemeConfig().mode);
+      const effectiveMode = forcedMode ?? this.documentThemeMode();
+      el.dataset['ngxJanttPilanda'] = 'true';
+      el.dataset['ngxJanttTheme'] = normalizedTheme;
+      el.dataset['ngxJanttMode'] = effectiveMode;
+      if (forcedMode) {
+        el.setAttribute('data-theme', forcedMode);
+      } else {
+        el.removeAttribute('data-theme');
+      }
+    } else {
+      delete el.dataset['ngxJanttPilanda'];
+      el.removeAttribute('data-theme');
+      const themeDef = getTheme(normalizedTheme);
+      if (themeDef) {
+        for (const [key, value] of Object.entries(themeDef.vars)) {
+          el.style.setProperty(key, value);
+          this.appliedThemeVarKeys.push(key);
+        }
+        el.dataset['ngxJanttTheme'] = themeDef.id;
+        el.dataset['ngxJanttMode'] = themeDef.mode;
+      }
+    }
+
+    // 3. Density attribute: set only when explicitly provided, otherwise inherit from ancestor/html
+    if (density) {
+      el.setAttribute('data-density', density);
+    } else {
+      el.removeAttribute('data-density');
+    }
+
+    // 4. Optional single-token brand ramp
+    if (brandColor) {
+      el.style.setProperty('--ds-brand', brandColor);
+      el.dataset['ngxJanttBrand'] = 'true';
+    } else {
+      el.style.removeProperty('--ds-brand');
+      delete el.dataset['ngxJanttBrand'];
+    }
+
+    // 5. Optional custom CSS token overrides (applied last so they win over presets)
+    if (customTokens) {
+      for (const [key, value] of Object.entries(customTokens)) {
+        if (value !== undefined && value !== null && value !== '') {
+          el.style.setProperty(key, value);
+          this.appliedTokenKeys.push(key);
+        }
+      }
+    }
   }
 
   private reconcileOpenDialogWithPlan(nextPlan: ProjectPlan): void {
@@ -459,7 +606,8 @@ export class NgxJanttComponent implements OnDestroy {
         readOnly: this.effectiveReadOnly(),
         autoCascade: this.effectiveAutoCascade(),
         canEditLocks: this.canEditLocks(),
-        theme: this.theme()
+        theme: this.effectiveTheme(),
+        themeMode: this.effectiveThemeMode()
       }
     );
 
@@ -501,7 +649,7 @@ export class NgxJanttComponent implements OnDestroy {
     const confirmed = this.plan();
     const outcome = processChartCommit(draft, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
-      locale: this.locale()
+      locale: this.effectiveLocale()
     });
 
     if (outcome.previewDrifted) {
@@ -549,7 +697,8 @@ export class NgxJanttComponent implements OnDestroy {
       readOnly: this.effectiveReadOnly(),
       autoCascade: this.effectiveAutoCascade(),
       canEditLocks: this.canEditLocks(),
-      theme: this.theme()
+      theme: this.effectiveTheme(),
+      themeMode: this.effectiveThemeMode()
     });
   }
 }

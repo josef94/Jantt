@@ -1,16 +1,282 @@
 @import '@jantt/core/theme.css';
 
+/*
+  Pilanda Design System fallback tokens.
+  Zero-specificity `:where(ngx-jantt)` sets internal `--ngx-fb-*` fallbacks ONLY.
+  Because `ngx-jantt[data-ngx-jantt-pilanda='true']` reads `var(--ds-..., var(--ngx-fb-...))`,
+  external `pilanda-ui.css` / `:root` / `[data-theme="dark"]` / `[data-density]` tokens ALWAYS win
+  without any specificity clash, while standalone consumers still get the full Pilanda look.
+*/
+:where(ngx-jantt) {
+  --ngx-fb-bg-ground: #f0f4f5;
+  --ngx-fb-bg-surface: #ffffff;
+  --ngx-fb-bg-raised: #ffffff;
+  --ngx-fb-bg-sunken: #f8fbfb;
+  --ngx-fb-bg-hover: #f0f4f5;
+  --ngx-fb-bg-pressed: #e5ebec;
+  --ngx-fb-bg-selected: #f0f9f9;
+  --ngx-fb-text: #202e32;
+  --ngx-fb-text-muted: #5c6c70;
+  --ngx-fb-text-disabled: #9ba7aa;
+  --ngx-fb-text-on-primary: #ffffff;
+  --ngx-fb-border: #d4dcde;
+  --ngx-fb-border-control: #7b898d;
+  --ngx-fb-border-selected: #008b8b;
+  --ngx-fb-focus: #008b8b;
+  --ngx-fb-brand: #008b8b;
+  --ngx-fb-action-primary: #046f6f;
+  --ngx-fb-action-primary-hover: #005656;
+  --ngx-fb-info: #0f62ad;
+  --ngx-fb-info-bg: #f1f8ff;
+  --ngx-fb-info-border: #9ccafe;
+  --ngx-fb-warning: #9b6100;
+  --ngx-fb-warning-bg: #fff8e1;
+  --ngx-fb-warning-border: #f2cf6f;
+  --ngx-fb-danger: #ab2a33;
+  --ngx-fb-danger-bg: #fff4f3;
+  --ngx-fb-danger-border: #feadaa;
+  --ngx-fb-success: #1d733f;
+  --ngx-fb-success-bg: #e9fded;
+  --ngx-fb-scrim: rgb(16 24 28 / 0.4);
+  --ngx-fb-shadow-overlay: 0 12px 32px rgb(16 24 28 / 0.16);
+  --ngx-fb-font-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ngx-fb-font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ngx-fb-radius: 0;
+  --ngx-fb-size-control: 1.75rem;
+  --ngx-fb-size-control-small: 1.5rem;
+  --ngx-fb-space-control-x: 0.5rem;
+  --ngx-fb-space-inset: 0.75rem;
+  --ngx-fb-space-gap: 0.75rem;
+  --ngx-fb-motion-duration: 180ms;
+  --ngx-fb-motion-easing: cubic-bezier(0.2, 0, 0, 1);
+  --ngx-fb-motion-distance: 1;
+}
+
+:where([data-theme='dark']) ngx-jantt,
+ngx-jantt[data-theme='dark'],
+ngx-jantt[data-ngx-jantt-mode='dark'][data-ngx-jantt-pilanda='true'] {
+  --ngx-fb-bg-ground: #111417;
+  --ngx-fb-bg-surface: #1b1e22;
+  --ngx-fb-bg-raised: #212428;
+  --ngx-fb-bg-sunken: #16191c;
+  --ngx-fb-bg-hover: #212428;
+  --ngx-fb-bg-pressed: #292c2f;
+  --ngx-fb-bg-selected: #223434;
+  --ngx-fb-text: #f1f3f6;
+  --ngx-fb-text-muted: #a1a5aa;
+  --ngx-fb-text-disabled: #65696d;
+  --ngx-fb-text-on-primary: #ffffff;
+  --ngx-fb-border: #383b3f;
+  --ngx-fb-border-control: #83878b;
+  --ngx-fb-border-selected: #4da2a1;
+  --ngx-fb-focus: #7bb8b7;
+  --ngx-fb-brand: #008b8b;
+  --ngx-fb-action-primary: #046f6f;
+  --ngx-fb-action-primary-hover: #005656;
+  --ngx-fb-info: #6baffa;
+  --ngx-fb-info-bg: #132334;
+  --ngx-fb-info-border: #0b4b86;
+  --ngx-fb-warning: #fbbf24;
+  --ngx-fb-warning-bg: #2e2508;
+  --ngx-fb-warning-border: #7a5a0c;
+  --ngx-fb-danger: #fe7e7d;
+  --ngx-fb-danger-bg: #321a19;
+  --ngx-fb-danger-border: #842027;
+  --ngx-fb-success: #5dc47e;
+  --ngx-fb-success-bg: #142619;
+  --ngx-fb-scrim: rgb(0 0 0 / 0.6);
+  --ngx-fb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+:where([data-density='standard']) ngx-jantt,
+ngx-jantt[data-density='standard'] {
+  --ngx-fb-size-control: 2rem;
+  --ngx-fb-size-control-small: 1.75rem;
+  --ngx-fb-space-control-x: 0.75rem;
+  --ngx-fb-space-inset: 1rem;
+  --ngx-fb-space-gap: 1rem;
+}
+
+:where([data-density='comfortable']) ngx-jantt,
+ngx-jantt[data-density='comfortable'] {
+  --ngx-fb-size-control: 2.5rem;
+  --ngx-fb-size-control-small: 2rem;
+  --ngx-fb-space-control-x: 1rem;
+  --ngx-fb-space-inset: 1.25rem;
+  --ngx-fb-space-gap: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(ngx-jantt) {
+    --ngx-fb-motion-distance: 0;
+  }
+}
+
+/* One-token brand ramp (mirrors @pilanda/ui brand.css) when [brandColor] is set on <ngx-jantt> */
+ngx-jantt[data-ngx-jantt-brand='true'] {
+  --ds-brand-50: color-mix(in oklch, var(--ds-brand) 6%, white);
+  --ds-brand-100: color-mix(in oklch, var(--ds-brand) 12%, white);
+  --ds-brand-200: color-mix(in oklch, var(--ds-brand) 24%, white);
+  --ds-brand-300: oklch(from color-mix(in oklch, var(--ds-brand) 40%, white) max(l, 0.75) c h);
+  --ds-brand-400: oklch(from color-mix(in oklch, var(--ds-brand) 60%, white) max(l, 0.7) c h);
+  --ds-brand-500: oklch(from color-mix(in oklch, var(--ds-brand) 80%, white) max(l, 0.58) c h);
+  --ds-brand-600: oklch(from var(--ds-brand) min(l, 0.58) c h);
+  --ds-brand-700: oklch(from color-mix(in oklch, var(--ds-brand) 84%, black) min(l, 0.5) c h);
+  --ds-brand-800: oklch(from color-mix(in oklch, var(--ds-brand) 70%, black) min(l, 0.44) c h);
+  --ds-brand-900: oklch(from color-mix(in oklch, var(--ds-brand) 56%, black) min(l, 0.38) c h);
+  --ds-brand-950: oklch(from color-mix(in oklch, var(--ds-brand) 40%, black) min(l, 0.3) c h);
+  --ds-brand-grey-900: oklch(from var(--ds-brand) 0.31 min(c, 0.024) h);
+  --ds-color-brand: var(--ds-brand-600);
+  --ds-color-focus: var(--ds-brand-600);
+  --ds-color-border-selected: var(--ds-brand-600);
+  --ds-color-action-primary: var(--ds-brand-700);
+  --ds-color-action-primary-hover: var(--ds-brand-800);
+  --ds-color-bg-selected: var(--ds-brand-50);
+  --ds-color-text-link: var(--ds-brand-700);
+}
+
+:where([data-theme='dark']) ngx-jantt[data-ngx-jantt-brand='true'],
+ngx-jantt[data-theme='dark'][data-ngx-jantt-brand='true'],
+ngx-jantt[data-ngx-jantt-mode='dark'][data-ngx-jantt-pilanda='true'][data-ngx-jantt-brand='true'] {
+  --ds-color-focus: var(--ds-brand-400);
+  --ds-color-border-selected: var(--ds-brand-500);
+  --ds-color-bg-selected: var(--ds-brand-grey-900);
+  --ds-color-text-link: var(--ds-brand-400);
+}
+
+/* Map Pilanda semantic tokens onto @jantt/core variables (today = info blue, critical = danger red) */
+ngx-jantt[data-ngx-jantt-pilanda='true'] {
+  --jantt-bg: var(--ds-color-bg-surface, var(--ngx-fb-bg-surface));
+  --jantt-surface: var(--ds-color-bg-sunken, var(--ngx-fb-bg-sunken));
+  --jantt-surface-hover: var(--ds-color-bg-hover, var(--ngx-fb-bg-hover));
+  --jantt-surface-solid: var(--ds-color-bg-surface, var(--ngx-fb-bg-surface));
+  --jantt-border: var(--ds-color-border, var(--ngx-fb-border));
+  --jantt-border-subtle: var(--ds-color-border, var(--ngx-fb-border));
+  --jantt-border-strong: var(--ds-color-border-control, var(--ngx-fb-border-control));
+  --jantt-text: var(--ds-color-text, var(--ngx-fb-text));
+  --jantt-text-muted: var(--ds-color-text-muted, var(--ngx-fb-text-muted));
+  --jantt-text-dim: var(--ds-color-text-disabled, var(--ngx-fb-text-disabled));
+  --jantt-accent: var(--ds-color-action-primary, var(--ngx-fb-action-primary));
+  --jantt-accent-glow: var(--ds-color-bg-selected, var(--ngx-fb-bg-selected));
+  --jantt-accent-subtle: var(--ds-color-bg-selected, var(--ngx-fb-bg-selected));
+  --jantt-accent-contrast: var(--ds-color-text-on-primary, var(--ngx-fb-text-on-primary));
+  --jantt-today: var(--ds-color-info, var(--ngx-fb-info));
+  --jantt-today-subtle: var(--ds-color-info-bg, var(--ngx-fb-info-bg));
+  --jantt-critical: var(--ds-color-danger, var(--ngx-fb-danger));
+  --jantt-critical-glow: var(--ds-color-danger-bg, var(--ngx-fb-danger-bg));
+  --jantt-bar-done: var(--ds-color-text-muted, var(--ngx-fb-text-muted));
+  --jantt-bar-done-subtle: var(--ds-color-bg-pressed, var(--ngx-fb-bg-pressed));
+  --jantt-weekend-bg: var(--ds-color-bg-pressed, var(--ngx-fb-bg-pressed));
+  --jantt-grid-line: var(--ds-color-border, var(--ngx-fb-border));
+  --jantt-grid-row-line: var(--ds-color-border, var(--ngx-fb-border));
+  --jantt-dep-line: var(--ds-color-text-muted, var(--ngx-fb-text-muted));
+  --jantt-dep-line-active: var(--ds-color-focus, var(--ngx-fb-focus));
+  --jantt-bar-radius: var(--ds-radius, var(--ngx-fb-radius));
+  --jantt-glass-blur: 0px;
+  --jantt-shadow: none;
+  --jantt-font-sans: var(--ds-font-family-sans, var(--ngx-fb-font-sans));
+  --jantt-font-mono: var(--ds-font-family-mono, var(--ngx-fb-font-mono));
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-container,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-header,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-banner,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-canvas-wrap,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-meta-badge,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-status-badge,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-schedule-card,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-field input[type='text'],
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-field input[type='date'],
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-field input[type='number'],
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-field select,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-color-row,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-predecessors,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-lock-card,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-color-reset,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .ngx-jantt-drawer-close,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-zoom-strip,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-rowheight-strip,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-scale-group,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-scale-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-critical-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-add-task-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-search-box,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-settings-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-settings-popover,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-badge,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-col-progress-pill {
+  border-radius: var(--ds-radius, var(--ngx-fb-radius));
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-toolbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-today-line {
+  box-shadow: none;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-header-today-pill {
+  background: var(--jantt-today);
+  color: var(--jantt-accent-contrast);
+  box-shadow: none;
+  border-radius: var(--ds-radius, var(--ngx-fb-radius));
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-task-bar {
+  box-shadow: none;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-task-bar.is-critical {
+  animation: none !important;
+  box-shadow: none !important;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-dep-path.is-critical {
+  animation: none !important;
+  filter: none !important;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-critical-pill {
+  background: var(--jantt-critical);
+  color: var(--ds-color-text-on-solid, #ffffff) !important;
+  box-shadow: none;
+  border-radius: var(--ds-radius, var(--ngx-fb-radius));
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-scale-btn.is-active,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-add-task-btn,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-settings-btn.is-active,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-day-cell.is-date-selected,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-day-cell.is-date-selected .jantt-day-name,
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-day-cell.is-date-selected .jantt-day-num {
+  color: var(--jantt-accent-contrast) !important;
+  box-shadow: none;
+}
+
+ngx-jantt[data-ngx-jantt-pilanda='true'] .jantt-hover-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--ds-color-bg-raised, var(--ngx-fb-bg-raised));
+  border: 1px solid var(--ds-color-border, var(--ngx-fb-border));
+  border-radius: var(--ds-radius, var(--ngx-fb-radius));
+  color: var(--ds-color-text, var(--ngx-fb-text));
+  box-shadow: var(--ds-shadow-overlay, var(--ngx-fb-shadow-overlay));
+}
+
 ngx-jantt {
   display: block;
   width: 100%;
-  font-family: var(--jantt-font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
-  color: var(--jantt-text, #0f172a);
+  font-family: var(--jantt-font-sans, var(--ngx-fb-font-sans));
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-shell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--ds-space-gap, var(--ngx-fb-space-gap));
   width: 100%;
 }
 
@@ -19,10 +285,10 @@ ngx-jantt {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--jantt-surface, #f8fafc);
-  border: 1px solid var(--jantt-border, #cbd5e1);
+  gap: var(--ds-space-gap, var(--ngx-fb-space-gap));
+  padding: calc(var(--ds-space-inset, var(--ngx-fb-space-inset)) * 0.85) var(--ds-space-inset, var(--ngx-fb-space-inset));
+  background: var(--jantt-surface, var(--ngx-fb-bg-sunken));
+  border: 1px solid var(--jantt-border, var(--ngx-fb-border));
   border-radius: 10px;
 }
 
@@ -38,7 +304,7 @@ ngx-jantt {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--jantt-text, #0f172a);
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-meta-badge {
@@ -48,9 +314,9 @@ ngx-jantt {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: var(--jantt-accent-glow, rgba(2, 132, 199, 0.12));
-  color: var(--jantt-accent, #036a9e);
-  border: 1px solid var(--jantt-border-subtle, #bae6fd);
+  background: var(--jantt-accent-glow, var(--ngx-fb-bg-selected));
+  color: var(--jantt-accent, var(--ngx-fb-action-primary));
+  border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
 }
 
 .ngx-jantt-status-badge {
@@ -63,15 +329,15 @@ ngx-jantt {
 }
 
 .ngx-jantt-status-readonly {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
+  background: var(--ds-color-warning-bg, var(--ngx-fb-warning-bg));
+  color: var(--ds-color-warning, var(--ngx-fb-warning));
+  border: 1px solid var(--ds-color-warning-border, var(--ngx-fb-warning-border));
 }
 
 .ngx-jantt-status-saving {
-  background: #ede9fe;
-  color: #5b21b6;
-  border: 1px solid #ddd6fe;
+  background: var(--ds-color-info-bg, var(--ngx-fb-info-bg));
+  color: var(--ds-color-info, var(--ngx-fb-info));
+  border: 1px solid var(--ds-color-info-border, var(--ngx-fb-info-border));
 }
 
 .ngx-jantt-header-actions {
@@ -85,20 +351,28 @@ ngx-jantt {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 6px 12px;
+  min-height: var(--ds-size-control, var(--ngx-fb-size-control));
+  padding: 0 var(--ds-space-control-x, var(--ngx-fb-space-control-x));
   border-radius: 8px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  border: 1px solid var(--jantt-border, #cbd5e1);
-  background: var(--jantt-surface-solid, #ffffff);
-  color: var(--jantt-text, #0f172a);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  border: 1px solid var(--jantt-border, var(--ngx-fb-border));
+  background: var(--jantt-surface-solid, var(--ngx-fb-bg-surface));
+  color: var(--jantt-text, var(--ngx-fb-text));
+  transition:
+    background-color var(--ds-motion-duration-fast, 100ms) var(--ds-motion-easing, var(--ngx-fb-motion-easing)),
+    border-color var(--ds-motion-duration-fast, 100ms) var(--ds-motion-easing, var(--ngx-fb-motion-easing));
 }
 
 .ngx-jantt-btn:hover:not(:disabled) {
-  background: var(--jantt-surface-hover, #f1f5f9);
-  border-color: var(--jantt-border-strong, #94a3b8);
+  background: var(--jantt-surface-hover, var(--ngx-fb-bg-hover));
+  border-color: var(--jantt-border-strong, var(--ngx-fb-border-control));
+}
+
+.ngx-jantt-btn:focus-visible {
+  outline: 2px solid var(--ds-color-focus, var(--ngx-fb-focus));
+  outline-offset: 2px;
 }
 
 .ngx-jantt-btn:disabled {
@@ -107,13 +381,14 @@ ngx-jantt {
 }
 
 .ngx-jantt-btn-primary {
-  background: var(--jantt-accent, #036a9e);
-  border-color: var(--jantt-accent, #036a9e);
-  color: var(--jantt-accent-contrast, #ffffff);
+  background: var(--jantt-accent, var(--ngx-fb-action-primary));
+  border-color: var(--jantt-accent, var(--ngx-fb-action-primary));
+  color: var(--jantt-accent-contrast, var(--ngx-fb-text-on-primary));
 }
 
 .ngx-jantt-btn-primary:hover:not(:disabled) {
-  filter: brightness(0.94);
+  background: var(--ds-color-action-primary-hover, var(--ngx-fb-action-primary-hover));
+  border-color: var(--ds-color-action-primary-hover, var(--ngx-fb-action-primary-hover));
 }
 
 .ngx-jantt-banner {
@@ -128,15 +403,15 @@ ngx-jantt {
 }
 
 .ngx-jantt-banner-warning {
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  color: #78350f;
+  background: var(--ds-color-warning-bg, var(--ngx-fb-warning-bg));
+  border: 1px solid var(--ds-color-warning-border, var(--ngx-fb-warning-border));
+  color: var(--ds-color-warning, var(--ngx-fb-warning));
 }
 
 .ngx-jantt-banner-error {
-  background: #fef2f2;
-  border: 1px solid #fca5a5;
-  color: #991b1b;
+  background: var(--ds-color-danger-bg, var(--ngx-fb-danger-bg));
+  border: 1px solid var(--ds-color-danger-border, var(--ngx-fb-danger-border));
+  color: var(--ds-color-danger, var(--ngx-fb-danger));
 }
 
 .ngx-jantt-banner-dismiss {
@@ -222,11 +497,11 @@ ngx-jantt {
 .ngx-jantt-canvas .jantt-task-bar:focus-visible,
 .ngx-jantt-canvas .jantt-label-row:focus-visible,
 .ngx-jantt-canvas [data-task-id]:focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid var(--ds-color-focus, var(--ngx-fb-focus));
   outline-offset: 2px;
 }
 
-/* Right-hand Slide-Over Task Detail Drawer (matches Jantt Swiss Modernism 2.0 sidebar) */
+/* Right-hand Slide-Over Task Detail Drawer */
 @keyframes ngx-jantt-fade-in {
   from {
     opacity: 0;
@@ -238,7 +513,7 @@ ngx-jantt {
 
 @keyframes ngx-jantt-slide-right {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--ds-motion-distance, var(--ngx-fb-motion-distance))));
   }
   to {
     transform: translateX(0);
@@ -248,14 +523,14 @@ ngx-jantt {
 .ngx-jantt-dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(4px);
+  background: var(--ds-color-scrim, var(--ngx-fb-scrim));
   display: flex;
   justify-content: flex-end;
   align-items: stretch;
   padding: 0;
   z-index: 10000;
-  animation: ngx-jantt-fade-in 0.16s ease-out;
+  animation: ngx-jantt-fade-in var(--ds-motion-duration-standard, var(--ngx-fb-motion-duration))
+    var(--ds-motion-easing, var(--ngx-fb-motion-easing));
 }
 
 .ngx-jantt-dialog {
@@ -265,14 +540,15 @@ ngx-jantt {
   max-width: min(94vw, 760px);
   height: 100%;
   max-height: 100vh;
-  background: var(--jantt-surface, #f8fafc);
-  color: var(--jantt-text, #0f172a);
-  border-left: 1px solid var(--jantt-border, #cbd5e1);
-  box-shadow: -14px 0 36px rgba(15, 23, 42, 0.18);
+  background: var(--jantt-surface, var(--ngx-fb-bg-sunken));
+  color: var(--jantt-text, var(--ngx-fb-text));
+  border-left: 1px solid var(--jantt-border, var(--ngx-fb-border));
+  box-shadow: var(--ds-shadow-overlay, var(--ngx-fb-shadow-overlay));
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: ngx-jantt-slide-right 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ngx-jantt-slide-right var(--ds-motion-duration-standard, var(--ngx-fb-motion-duration))
+    var(--ds-motion-easing, var(--ngx-fb-motion-easing));
 }
 
 .ngx-jantt-drawer-resizer {
@@ -293,11 +569,11 @@ ngx-jantt {
   height: 36px;
   border-radius: 999px;
   background: transparent;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--ds-motion-duration-fast, 100ms) ease;
 }
 
 .ngx-jantt-drawer-resizer:hover .ngx-jantt-drawer-grip {
-  background: var(--jantt-accent, #036a9e);
+  background: var(--jantt-accent, var(--ngx-fb-action-primary));
 }
 
 .ngx-jantt-dialog-header {
@@ -306,8 +582,8 @@ ngx-jantt {
   justify-content: space-between;
   gap: 12px;
   padding: 18px 22px;
-  background: var(--jantt-surface, #f8fafc);
-  border-bottom: 1px solid var(--jantt-border, #cbd5e1);
+  background: var(--jantt-surface, var(--ngx-fb-bg-sunken));
+  border-bottom: 1px solid var(--jantt-border, var(--ngx-fb-border));
   flex-shrink: 0;
 }
 
@@ -333,9 +609,9 @@ ngx-jantt {
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--jantt-bg, #ffffff);
-  border: 1px solid var(--jantt-border, #cbd5e1);
-  color: var(--jantt-text, #0f172a);
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
+  border: 1px solid var(--jantt-border, var(--ngx-fb-border));
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-drawer-dot {
@@ -345,9 +621,9 @@ ngx-jantt {
 }
 
 .ngx-jantt-drawer-id {
-  font-family: var(--jantt-font-mono, ui-monospace, monospace);
+  font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono));
   font-size: 11px;
-  color: var(--jantt-text-muted, #64748b);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-drawer-lock-pill {
@@ -357,8 +633,8 @@ ngx-jantt {
   letter-spacing: 0.03em;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--jantt-border-subtle, #e2e8f0);
-  color: var(--jantt-text-muted, #475569);
+  background: var(--ds-color-bg-pressed, var(--ngx-fb-bg-pressed));
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-dialog-header h3 {
@@ -372,7 +648,7 @@ ngx-jantt {
 .ngx-jantt-drawer-close {
   border: none;
   background: transparent;
-  color: var(--jantt-text-muted, #64748b);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
   padding: 5px 9px;
   border-radius: 7px;
   font-size: 15px;
@@ -381,8 +657,8 @@ ngx-jantt {
 }
 
 .ngx-jantt-drawer-close:hover {
-  background: var(--jantt-surface-hover, #f1f5f9);
-  color: var(--jantt-text, #0f172a);
+  background: var(--jantt-surface-hover, var(--ngx-fb-bg-hover));
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-drawer-form {
@@ -402,8 +678,8 @@ ngx-jantt {
 }
 
 .ngx-jantt-schedule-card {
-  background: var(--jantt-bg, #ffffff);
-  border: 1px solid var(--jantt-border-subtle, #e2e8f0);
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
+  border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
   border-radius: 10px;
   padding: 14px;
   display: flex;
@@ -416,14 +692,14 @@ ngx-jantt {
   align-items: center;
   justify-content: space-between;
   padding-top: 9px;
-  border-top: 1px solid var(--jantt-border-subtle, #e2e8f0);
+  border-top: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
   font-size: 11.5px;
-  color: var(--jantt-text-muted, #64748b);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-schedule-span strong {
-  font-family: var(--jantt-font-mono, ui-monospace, monospace);
-  color: var(--jantt-accent, #036a9e);
+  font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono));
+  color: var(--jantt-accent, var(--ngx-fb-action-primary));
 }
 
 .ngx-jantt-field {
@@ -440,12 +716,12 @@ ngx-jantt {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--jantt-text-muted, #475569);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-mono-accent {
-  font-family: var(--jantt-font-mono, ui-monospace, monospace);
-  color: var(--jantt-accent, #036a9e);
+  font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono));
+  color: var(--jantt-accent, var(--ngx-fb-action-primary));
 }
 
 .ngx-jantt-field input[type='text'],
@@ -454,31 +730,32 @@ ngx-jantt {
 .ngx-jantt-field select {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 11px;
-  border: 1px solid var(--jantt-border, #cbd5e1);
+  min-height: var(--ds-size-control, var(--ngx-fb-size-control));
+  padding: 6px 10px;
+  border: 1px solid var(--ds-color-border-control, var(--ngx-fb-border-control));
   border-radius: 8px;
   font-size: 13px;
-  color: var(--jantt-text, #0f172a);
-  background: var(--jantt-bg, #ffffff);
+  color: var(--jantt-text, var(--ngx-fb-text));
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ngx-jantt-field input:focus-visible,
 .ngx-jantt-field select:focus-visible {
-  outline: none;
-  border-color: var(--jantt-accent, #036a9e);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--jantt-accent, #036a9e) 26%, transparent);
+  outline: 2px solid var(--ds-color-focus, var(--ngx-fb-focus));
+  outline-offset: 0;
+  border-color: var(--ds-color-focus, var(--ngx-fb-focus));
 }
 
 .ngx-jantt-field input:disabled,
 .ngx-jantt-field select:disabled {
-  background: var(--jantt-surface-hover, #f1f5f9);
-  color: var(--jantt-text-muted, #64748b);
+  background: var(--jantt-surface-hover, var(--ngx-fb-bg-hover));
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-field input[type='range'] {
   width: 100%;
-  accent-color: var(--jantt-accent, #036a9e);
+  accent-color: var(--jantt-accent, var(--ngx-fb-action-primary));
 }
 
 .ngx-jantt-row-2 {
@@ -494,8 +771,8 @@ ngx-jantt {
   flex-wrap: wrap;
   padding: 7px 10px;
   border-radius: 8px;
-  background: var(--jantt-bg, #ffffff);
-  border: 1px solid var(--jantt-border, #cbd5e1);
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
+  border: 1px solid var(--jantt-border, var(--ngx-fb-border));
 }
 
 .ngx-jantt-color-swatch {
@@ -513,21 +790,21 @@ ngx-jantt {
 }
 
 .ngx-jantt-color-swatch.is-selected {
-  border-color: var(--jantt-text, #0f172a);
-  box-shadow: 0 0 0 2px var(--jantt-bg, #ffffff) inset;
+  border-color: var(--jantt-text, var(--ngx-fb-text));
+  box-shadow: 0 0 0 2px var(--jantt-bg, var(--ngx-fb-bg-surface)) inset;
 }
 
 .ngx-jantt-hex-readout {
-  font-family: var(--jantt-font-mono, ui-monospace, monospace);
+  font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono));
   font-size: 11px;
-  color: var(--jantt-text-muted, #64748b);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
   margin-left: auto;
 }
 
 .ngx-jantt-color-reset {
-  border: 1px solid var(--jantt-border, #cbd5e1);
-  background: var(--jantt-surface, #f8fafc);
-  color: var(--jantt-text-muted, #475569);
+  border: 1px solid var(--jantt-border, var(--ngx-fb-border));
+  background: var(--jantt-surface, var(--ngx-fb-bg-sunken));
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
   border-radius: 6px;
   padding: 2px 7px;
   font-size: 11px;
@@ -536,12 +813,13 @@ ngx-jantt {
 }
 
 .ngx-jantt-color-reset:hover {
-  background: var(--jantt-surface-hover, #f1f5f9);
-  color: var(--jantt-text, #0f172a);
+  background: var(--jantt-surface-hover, var(--ngx-fb-bg-hover));
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-btn-sm {
-  padding: 4px 10px;
+  min-height: var(--ds-size-control-small, var(--ngx-fb-size-control-small));
+  padding: 2px 10px;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -553,9 +831,9 @@ ngx-jantt {
   max-height: 150px;
   overflow-y: auto;
   padding: 9px 10px;
-  border: 1px solid var(--jantt-border-subtle, #e2e8f0);
+  border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
   border-radius: 8px;
-  background: var(--jantt-bg, #ffffff);
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
 }
 
 .ngx-jantt-predecessor-item {
@@ -563,7 +841,7 @@ ngx-jantt {
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: var(--jantt-text, #0f172a);
+  color: var(--jantt-text, var(--ngx-fb-text));
 }
 
 .ngx-jantt-checkbox-row {
@@ -577,12 +855,12 @@ ngx-jantt {
 .ngx-jantt-lock-card {
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid var(--jantt-border-subtle, #e2e8f0);
-  background: var(--jantt-bg, #ffffff);
+  border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
+  background: var(--jantt-bg, var(--ngx-fb-bg-surface));
 }
 
 .ngx-jantt-muted-note {
-  color: var(--jantt-text-muted, #64748b);
+  color: var(--jantt-text-muted, var(--ngx-fb-text-muted));
 }
 
 .ngx-jantt-dialog-actions {
@@ -590,7 +868,7 @@ ngx-jantt {
   justify-content: flex-end;
   gap: 8px;
   padding: 14px 22px;
-  background: var(--jantt-surface, #f8fafc);
-  border-top: 1px solid var(--jantt-border, #cbd5e1);
+  background: var(--jantt-surface, var(--ngx-fb-bg-sunken));
+  border-top: 1px solid var(--jantt-border, var(--ngx-fb-border));
   flex-shrink: 0;
 }

@@ -1,5 +1,6 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import type { ProjectPlan, ProjectTask } from 'ngx-jantt';
+import { I18nService } from '../i18n/i18n.service';
 import { getPriorityInfo, getTaskTags, normalizeWorkflowStatus } from './board-statuses';
 
 export type DateFocusPreset = 'all' | 'today' | 'week' | 'overdue' | 'date' | 'range';
@@ -66,6 +67,7 @@ function taskMatchesDatePreset(
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceFilterService {
+  private readonly i18n = inject(I18nService);
   readonly searchQuery = signal('');
   readonly datePreset = signal<DateFocusPreset>('all');
   readonly customDate = signal('');
@@ -173,7 +175,7 @@ export class WorkspaceFilterService {
           hiddenCount++;
           continue;
         }
-        dimmedMap.set(task.id, 'Ausgeschlossen');
+        dimmedMap.set(task.id, this.i18n.t('filter.excluded'));
         visibleTasks.push(task);
         continue;
       }
@@ -185,7 +187,7 @@ export class WorkspaceFilterService {
           continue;
         }
         if (completedMod === 'dim') {
-          dimmedMap.set(task.id, 'Erledigt');
+          dimmedMap.set(task.id, this.i18n.t('filter.completed'));
         }
       }
 
@@ -193,28 +195,28 @@ export class WorkspaceFilterService {
       let mismatchReason: string | null = null;
       if (query) {
         const hay = `${task.id} ${task.title} ${task['wbs'] ?? ''} ${cat} ${assignee} ${getTaskTags(task).join(' ')}`.toLowerCase();
-        if (!hay.includes(query)) mismatchReason = 'Suche';
+        if (!hay.includes(query)) mismatchReason = this.i18n.t('filter.search');
       }
       if (!mismatchReason && !taskMatchesDatePreset(task, preset, cDate, rStart, rEnd, refDate)) {
-        mismatchReason = 'Außerhalb Zeitfokus';
+        mismatchReason = this.i18n.t('filter.outsideFocus');
       }
       if (!mismatchReason && cats.length > 0 && !cats.includes(cat)) {
-        mismatchReason = 'Kategorie';
+        mismatchReason = this.i18n.t('filter.category');
       }
       if (!mismatchReason && stats.length > 0 && !stats.includes(status)) {
-        mismatchReason = 'Status';
+        mismatchReason = this.i18n.t('filter.status');
       }
       if (!mismatchReason && prios.length > 0 && !prios.includes(prio)) {
-        mismatchReason = 'Priorität';
+        mismatchReason = this.i18n.t('filter.priority');
       }
       if (!mismatchReason && assign.length > 0 && !assign.includes(assignee)) {
-        mismatchReason = 'Verantwortlich';
+        mismatchReason = this.i18n.t('filter.assignee');
       }
       if (!mismatchReason && flgs.length > 0) {
         const okFlag = flgs.every(
           (f) => (f === 'critical' && isCritical) || (f === 'locked' && isLocked) || (f === 'overdue' && isOverdue)
         );
-        if (!okFlag) mismatchReason = 'Merkmal';
+        if (!okFlag) mismatchReason = this.i18n.t('filter.flag');
       }
 
       if (mismatchReason) {
@@ -236,23 +238,23 @@ export class WorkspaceFilterService {
     if (query) {
       activeChips.push({
         id: 'search',
-        label: `Suche: „${this.searchQuery().trim()}“`,
+        label: this.i18n.t('filter.chipSearch', { query: this.searchQuery().trim() }),
         kind: 'search',
         remove: () => this.searchQuery.set('')
       });
     }
     if (preset !== 'all') {
       const presetLabels: Record<DateFocusPreset, string> = {
-        all: 'Alle',
-        today: 'Heute',
-        week: 'Diese Woche',
-        overdue: 'Überfällig',
-        date: `Datum: ${cDate || '—'}`,
+        all: this.i18n.t('toolbar.focusAll'),
+        today: this.i18n.t('toolbar.focusToday'),
+        week: this.i18n.t('filter.weekPreset'),
+        overdue: this.i18n.t('toolbar.focusOverdue'),
+        date: this.i18n.t('filter.chipDate', { value: cDate || '—' }),
         range: `${rStart || '…'} → ${rEnd || '…'}`
       };
       activeChips.push({
         id: 'date',
-        label: `Fokus: ${presetLabels[preset]}`,
+        label: this.i18n.t('filter.chipFocus', { value: presetLabels[preset] }),
         kind: 'date',
         remove: () => this.datePreset.set('all')
       });
@@ -260,7 +262,7 @@ export class WorkspaceFilterService {
     for (const c of cats) {
       activeChips.push({
         id: `cat-${c}`,
-        label: `Kategorie: ${plan.categories?.[c]?.label ?? c}`,
+        label: this.i18n.t('filter.chipCategory', { value: plan.categories?.[c]?.label ?? c }),
         kind: 'filter',
         remove: () => this.toggleInList(this.categories, c)
       });
@@ -268,7 +270,7 @@ export class WorkspaceFilterService {
     for (const s of stats) {
       activeChips.push({
         id: `st-${s}`,
-        label: `Status: ${s}`,
+        label: this.i18n.t('filter.chipStatus', { value: s }),
         kind: 'filter',
         remove: () => this.toggleInList(this.statuses, s)
       });
@@ -276,7 +278,7 @@ export class WorkspaceFilterService {
     for (const p of prios) {
       activeChips.push({
         id: `pr-${p}`,
-        label: `Priorität: ${p}`,
+        label: this.i18n.t('filter.chipPriority', { value: p }),
         kind: 'filter',
         remove: () => this.toggleInList(this.priorities, p)
       });
@@ -284,7 +286,7 @@ export class WorkspaceFilterService {
     for (const a of assign) {
       activeChips.push({
         id: `as-${a}`,
-        label: `Person/Team: ${a}`,
+        label: this.i18n.t('filter.chipAssignee', { value: a }),
         kind: 'filter',
         remove: () => this.toggleInList(this.assignees, a)
       });
@@ -292,7 +294,7 @@ export class WorkspaceFilterService {
     for (const f of flgs) {
       activeChips.push({
         id: `fl-${f}`,
-        label: `Flag: ${f}`,
+        label: this.i18n.t('filter.chipFlag', { value: f }),
         kind: 'filter',
         remove: () => this.toggleInList(this.flags, f)
       });
@@ -300,7 +302,7 @@ export class WorkspaceFilterService {
     for (const ec of exCats) {
       activeChips.push({
         id: `excat-${ec}`,
-        label: `Ohne Kategorie: ${plan.categories?.[ec]?.label ?? ec}`,
+        label: this.i18n.t('filter.chipExcludeCategory', { value: plan.categories?.[ec]?.label ?? ec }),
         kind: 'exclusion',
         remove: () => this.toggleInList(this.excludeCategories, ec)
       });
@@ -308,7 +310,7 @@ export class WorkspaceFilterService {
     for (const es of exStats) {
       activeChips.push({
         id: `exst-${es}`,
-        label: `Ohne Status: ${es}`,
+        label: this.i18n.t('filter.chipExcludeStatus', { value: es }),
         kind: 'exclusion',
         remove: () => this.toggleInList(this.excludeStatuses, es)
       });
@@ -316,7 +318,7 @@ export class WorkspaceFilterService {
     for (const ep of exPrios) {
       activeChips.push({
         id: `expr-${ep}`,
-        label: `Ohne Priorität: ${ep}`,
+        label: this.i18n.t('filter.chipExcludePriority', { value: ep }),
         kind: 'exclusion',
         remove: () => this.toggleInList(this.excludePriorities, ep)
       });

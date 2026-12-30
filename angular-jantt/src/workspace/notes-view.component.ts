@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, ViewEncapsulation, computed, effect, inject, input, output, signal } from '@angular/core';
+import '../i18n/register-de-workspace';
 import type { ProjectPlan } from 'ngx-jantt';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/t.pipe';
 
 export interface ProjectNote {
   id: string;
@@ -48,6 +51,9 @@ function renderSafeMarkdown(raw: string): string {
 @Component({
   selector: 'app-notes-view',
   standalone: true,
+  imports: [TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './styles/notes-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ws-notes-workspace" data-testid="ws-notes-view">
@@ -55,7 +61,7 @@ function renderSafeMarkdown(raw: string): string {
       <aside class="ws-notes-sidebar">
         <div class="ws-notes-side-head">
           <div class="ws-notes-side-title">
-            <strong>Projektnotizen</strong>
+            <strong>{{ 'notes.title' | t }}</strong>
             <span class="ws-pill ws-small">{{ notes().length }}</span>
           </div>
           @if (!readOnly()) {
@@ -65,7 +71,7 @@ function renderSafeMarkdown(raw: string): string {
               data-testid="notes-new-btn"
               (click)="createNote()"
             >
-              + Neue Notiz
+              {{ 'notes.newBtn' | t }}
             </button>
           }
         </div>
@@ -73,18 +79,18 @@ function renderSafeMarkdown(raw: string): string {
         <input
           type="search"
           class="ws-search-input"
-          placeholder="Notizen oder Tags durchsuchen…"
+          [placeholder]="'notes.searchPlaceholder' | t"
           [value]="searchQuery()"
           (input)="searchQuery.set($any($event.target).value)"
         />
 
         <select
           class="ws-select-sm"
-          aria-label="Nach Aufgabe filtern"
+          [attr.aria-label]="'notes.filterTaskAria' | t"
           [value]="filterTaskId()"
           (change)="filterTaskId.set($any($event.target).value)"
         >
-          <option value="all">Alle Aufgaben ({{ notes().length }} Notizen)</option>
+          <option value="all">{{ 'notes.allTasks' | t : { count: notes().length } }}</option>
           @for (t of plan().tasks; track t.id) {
             <option [value]="t.id">{{ t.id }} — {{ t.title }}</option>
           }
@@ -98,7 +104,7 @@ function renderSafeMarkdown(raw: string): string {
             [class.is-active]="filterColor() === 'all'"
             (click)="filterColor.set('all')"
           >
-            Alle
+            {{ 'common.all' | t }}
           </button>
           @for (c of NOTE_COLORS; track c) {
             <button
@@ -106,7 +112,7 @@ function renderSafeMarkdown(raw: string): string {
               class="ws-color-dot-btn"
               [class.is-active]="filterColor() === c"
               [style.background]="c"
-              [attr.aria-label]="'Farbe ' + c"
+              [attr.aria-label]="'notes.colorAria' | t : { color: c }"
               (click)="filterColor.set(filterColor() === c ? 'all' : c)"
             ></button>
           }
@@ -123,16 +129,16 @@ function renderSafeMarkdown(raw: string): string {
               (click)="selectNote(note.id)"
             >
               <div class="ws-note-item-top">
-                <strong class="ws-note-item-title">{{ note.title || 'Unbenannte Notiz' }}</strong>
+                <strong class="ws-note-item-title">{{ note.title || ('notes.untitled' | t) }}</strong>
                 <div class="ws-note-item-icons">
                   @if (note.pinned) {
-                    <span title="Angeheftet">📌</span>
+                    <span [title]="'notes.pinnedTitle' | t">📌</span>
                   }
                   @if (!readOnly()) {
                     <button
                       type="button"
                       class="ws-icon-danger-btn"
-                      title="Notiz löschen"
+                      [title]="'notes.deleteNoteTitle' | t"
                       (click)="$event.stopPropagation(); deleteNote(note.id)"
                     >
                       🗑
@@ -140,7 +146,7 @@ function renderSafeMarkdown(raw: string): string {
                   }
                 </div>
               </div>
-              <p class="ws-note-item-preview">{{ (note.content || '').slice(0, 90) || 'Keine Inhalte…' }}</p>
+              <p class="ws-note-item-preview">{{ (note.content || '').slice(0, 90) || ('notes.emptyPreview' | t) }}</p>
               @if (note.tags?.length) {
                 <div class="kb-tags-row">
                   @for (tg of note.tags?.slice(0, 3) ?? []; track tg) {
@@ -151,12 +157,12 @@ function renderSafeMarkdown(raw: string): string {
               <div class="ws-note-item-meta">
                 <span>{{ note.updatedAt }}</span>
                 @if (note.taskIds?.length) {
-                  <span>{{ note.taskIds?.length }} Aufg.</span>
+                  <span>{{ 'notes.tasksCountShort' | t : { count: note.taskIds?.length ?? 0 } }}</span>
                 }
               </div>
             </div>
           } @empty {
-            <p class="ws-muted ws-small">Keine passenden Notizen gefunden.</p>
+            <p class="ws-muted ws-small">{{ 'notes.emptyList' | t }}</p>
           }
         </div>
       </aside>
@@ -165,10 +171,10 @@ function renderSafeMarkdown(raw: string): string {
       <div class="ws-notes-detail">
         @if (selectedNote(); as active) {
           <header class="ws-note-toolbar">
-            <span class="ws-badge ws-badge-good" data-testid="notes-save-status">✓ Gespeichert</span>
+            <span class="ws-badge ws-badge-good" data-testid="notes-save-status">{{ 'notes.savedStatus' | t }}</span>
             <div class="ws-note-toolbar-actions">
               @if (!readOnly()) {
-                <button type="button" class="ws-btn ws-btn-sm" (click)="insertTimestamp(active)">Zeitstempel</button>
+                <button type="button" class="ws-btn ws-btn-sm" (click)="insertTimestamp(active)">{{ 'notes.timestampBtn' | t }}</button>
                 <button
                   type="button"
                   class="ws-btn ws-btn-sm"
@@ -176,7 +182,7 @@ function renderSafeMarkdown(raw: string): string {
                   data-testid="notes-pin-btn"
                   (click)="togglePin(active)"
                 >
-                  📌 {{ active.pinned ? 'Angeheftet' : 'Anheften' }}
+                  📌 {{ active.pinned ? ('notes.pinned' | t) : ('notes.pin' | t) }}
                 </button>
                 <div class="ws-note-color-picker">
                   @for (c of NOTE_COLORS; track c) {
@@ -197,11 +203,11 @@ function renderSafeMarkdown(raw: string): string {
                 data-testid="notes-preview-toggle"
                 (click)="togglePreview()"
               >
-                {{ previewMode() ? '✎ Bearbeiten' : '👁 Vorschau' }}
+                {{ previewMode() ? ('notes.editMode' | t) : ('notes.previewMode' | t) }}
               </button>
               @if (!readOnly()) {
                 <button type="button" class="ws-btn ws-btn-sm ws-btn-danger-outline" (click)="deleteNote(active.id)">
-                  Löschen
+                  {{ 'common.delete' | t }}
                 </button>
               }
             </div>
@@ -213,21 +219,21 @@ function renderSafeMarkdown(raw: string): string {
               class="ws-note-title-input"
               [readOnly]="readOnly()"
               [value]="active.title"
-              placeholder="Titel der Notiz…"
+              [placeholder]="'notes.titlePlaceholder' | t"
               data-testid="notes-title-input"
               (change)="updateActiveNote(active, { title: $any($event.target).value })"
             />
 
             <div class="ws-note-timestamps">
-              <span class="ws-pill ws-small">Aktualisiert: {{ active.updatedAt }}</span>
+              <span class="ws-pill ws-small">{{ 'notes.updatedAt' | t : { date: active.updatedAt } }}</span>
               @if (active.createdAt) {
-                <span class="ws-muted ws-small">Erstellt: {{ active.createdAt }}</span>
+                <span class="ws-muted ws-small">{{ 'notes.createdAt' | t : { date: active.createdAt } }}</span>
               }
             </div>
 
             <!-- Tags Chips -->
             <div class="ws-note-tags-bar">
-              <span class="ws-small ws-muted">TAGS:</span>
+              <span class="ws-small ws-muted">{{ 'notes.tagsLabel' | t }}</span>
               @for (tg of active.tags ?? []; track tg) {
                 <span class="kb-tag-pill">
                   #{{ tg }}
@@ -240,7 +246,7 @@ function renderSafeMarkdown(raw: string): string {
                 <input
                   type="text"
                   class="ws-tag-input"
-                  placeholder="Tag hinzufügen + Enter…"
+                  [placeholder]="'notes.tagPlaceholder' | t"
                   [value]="tagDraft()"
                   (input)="tagDraft.set($any($event.target).value)"
                   (keydown.enter)="$event.preventDefault(); addTag(active)"
@@ -262,7 +268,7 @@ function renderSafeMarkdown(raw: string): string {
                   class="ws-textarea ws-note-body-area"
                   [readOnly]="readOnly()"
                   [value]="bodyDraft()"
-                  placeholder="Markdown-Notiz schreiben… (@Name für Personen, /ID für Aufgaben)"
+                  [placeholder]="'notes.bodyPlaceholder' | t"
                   data-testid="notes-body-textarea"
                   (input)="onBodyInput(active, $any($event.target).value)"
                   (blur)="flushBodyDraft()"
@@ -284,14 +290,14 @@ function renderSafeMarkdown(raw: string): string {
             <!-- Attached Tasks Drawer -->
             <div class="ws-note-attached">
               <div class="ws-note-attached-head">
-                <strong>VERKNÜPFTE AUFGABEN ({{ active.taskIds?.length ?? 0 }})</strong>
+                <strong>{{ 'notes.attachedHead' | t : { count: active.taskIds?.length ?? 0 } }}</strong>
                 @if (!readOnly()) {
                   <select
                     class="ws-select-sm"
-                    aria-label="Aufgabe verknüpfen"
+                    [attr.aria-label]="'notes.attachAria' | t"
                     (change)="attachTask(active, $any($event.target).value); $any($event.target).value = ''"
                   >
-                    <option value="">+ Aufgabe verknüpfen…</option>
+                    <option value="">{{ 'notes.attachPlaceholder' | t }}</option>
                     @for (t of unattachedTasks(active); track t.id) {
                       <option [value]="t.id">{{ t.id }} — {{ t.title }}</option>
                     }
@@ -309,14 +315,14 @@ function renderSafeMarkdown(raw: string): string {
                     }
                   </span>
                 } @empty {
-                  <span class="ws-muted ws-small">Keine Aufgaben verknüpft.</span>
+                  <span class="ws-muted ws-small">{{ 'notes.noAttached' | t }}</span>
                 }
               </div>
             </div>
           </div>
         } @else {
           <div class="ws-notes-empty">
-            <p class="ws-muted">Wähle links eine Notiz aus oder erstelle eine neue Projektnotiz.</p>
+            <p class="ws-muted">{{ 'notes.emptyDetail' | t }}</p>
           </div>
         }
       </div>
@@ -330,6 +336,7 @@ export class NotesViewComponent implements OnDestroy {
   readonly taskSelect = output<string>();
 
   protected readonly NOTE_COLORS = NOTE_COLORS;
+  private readonly i18n = inject(I18nService);
 
   readonly searchQuery = signal('');
   readonly filterTaskId = signal<string>('all');
@@ -454,7 +461,7 @@ export class NotesViewComponent implements OnDestroy {
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const newNote: ProjectNote = {
       id: `note-${Date.now()}`,
-      title: 'Neue Projektnotiz',
+      title: this.i18n.t('notes.newNoteDefaultTitle'),
       content: '',
       color: '#3B82F6',
       pinned: false,

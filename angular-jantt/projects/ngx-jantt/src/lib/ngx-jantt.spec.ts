@@ -12,6 +12,8 @@ import {
   type ProjectPlan,
   type ProjectTask
 } from './contracts/project-plan';
+import { provideJanttLocale, provideJanttStrings } from './i18n/providers';
+import { provideJanttTheme, type JanttDensity, type JanttThemeConfig } from './theme/theme';
 
 @Component({
   standalone: true,
@@ -565,5 +567,122 @@ describe('NgxJanttComponent (A3)', () => {
     expect(tasks.length).toBe(5);
     expect(tasks.find((t) => t.id === 'T-4')?.title).toBe('Extern angelegte Aufgabe');
     expect(tasks.find((t) => t.id === 'T-5')?.title).toBe('Meine neue Aufgabe');
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [NgxJanttComponent],
+  template: `
+    <ngx-jantt
+      [plan]="plan()"
+      [density]="density()"
+      [brandColor]="brandColor()"
+      [themeTokens]="themeTokens()"
+    />
+  `
+})
+class DiConfiguredHostComponent {
+  readonly plan = signal<ProjectPlan>(structuredClone(DEMO_MONTAGE_PLAN));
+  readonly density = signal<JanttDensity | undefined>(undefined);
+  readonly brandColor = signal<string | undefined>(undefined);
+  readonly themeTokens = signal<Readonly<Record<string, string>> | undefined>(undefined);
+}
+
+describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-density');
+  });
+
+  it('folgt provideJanttLocale, provideJanttStrings und provideJanttTheme reaktiv über Signals', async () => {
+    const extLocale = signal<JanttLocale>('en');
+    const extAddLabel = signal('+ Custom Add');
+    const extTheme = signal<JanttThemeConfig>({
+      preset: 'pilanda',
+      density: 'standard',
+      brandColor: '#1d55f0',
+      tokens: { '--ds-radius': '4px' }
+    });
+
+    await TestBed.configureTestingModule({
+      imports: [DiConfiguredHostComponent],
+      providers: [
+        provideJanttLocale(() => extLocale()),
+        provideJanttStrings(() => ({ addTask: extAddLabel() })),
+        provideJanttTheme(() => extTheme())
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(DiConfiguredHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const hostEl = el.querySelector('ngx-jantt') as HTMLElement;
+    expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain('Project end');
+    expect(el.querySelector('[data-testid="ngx-jantt-add-task"]')?.textContent?.trim()).toBe('+ Custom Add');
+    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.hasAttribute('data-theme')).toBe(false);
+    expect(hostEl.getAttribute('data-density')).toBe('standard');
+    expect(hostEl.style.getPropertyValue('--ds-brand')).toBe('#1d55f0');
+    expect(hostEl.dataset['ngxJanttBrand']).toBe('true');
+    expect(hostEl.style.getPropertyValue('--ds-radius')).toBe('4px');
+
+    // Reactively switch upstream signals
+    extLocale.set('de');
+    extAddLabel.set('+ Eigene Aufgabe');
+    extTheme.set({ preset: 'pilanda-dark', density: 'comfortable' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain('Projektende');
+    expect(el.querySelector('[data-testid="ngx-jantt-add-task"]')?.textContent?.trim()).toBe('+ Eigene Aufgabe');
+    expect(hostEl.getAttribute('data-theme')).toBe('dark');
+    expect(hostEl.dataset['ngxJanttMode']).toBe('dark');
+    expect(hostEl.getAttribute('data-density')).toBe('comfortable');
+    // Removed brandColor and custom tokens must be cleaned up
+    expect(hostEl.style.getPropertyValue('--ds-brand')).toBe('');
+    expect(hostEl.dataset['ngxJanttBrand']).toBeUndefined();
+    expect(hostEl.style.getPropertyValue('--ds-radius')).toBe('');
+  });
+
+  it('reagiert per MutationObserver auf Änderungen von document.documentElement[data-theme]', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DiConfiguredHostComponent]
+    }).compileComponents();
+
+    document.documentElement.setAttribute('data-theme', 'light');
+    const fixture = TestBed.createComponent(DiConfiguredHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const hostEl = fixture.nativeElement.querySelector('ngx-jantt') as HTMLElement;
+    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.dataset['ngxJanttMode']).toBe('light');
+
+    document.documentElement.setAttribute('data-theme', 'dark');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    expect(hostEl.dataset['ngxJanttMode']).toBe('dark');
+  });
+
+  it('räumt Inline-Theme-Variablen beim Wechsel zwischen Legacy-Theme und Pilanda sauber auf', async () => {
+    await TestBed.configureTestingModule({
+      imports: [TestHostComponent]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.componentInstance.theme.set('swiss-dark');
+    fixture.detectChanges();
+
+    const hostEl = fixture.nativeElement.querySelector('ngx-jantt') as HTMLElement;
+    expect(hostEl.style.getPropertyValue('--jantt-bg')).toBeTruthy();
+
+    fixture.componentInstance.theme.set('pilanda-light');
+    fixture.detectChanges();
+
+    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.getAttribute('data-theme')).toBe('light');
+    expect(hostEl.style.getPropertyValue('--jantt-bg')).toBe('');
   });
 });

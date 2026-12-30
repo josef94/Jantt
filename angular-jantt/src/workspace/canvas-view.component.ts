@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  ViewEncapsulation,
   computed,
   effect,
   inject,
@@ -12,8 +13,10 @@ import {
   signal,
   viewChild
 } from '@angular/core';
+import '../i18n/register-de-workspace';
 import { calculateCriticalPath, diffDays, type CriticalPathResult } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import { TranslatePipe } from '../i18n/t.pipe';
 import { WorkspaceFilterService } from './workspace-filter.service';
 
 interface BarRect {
@@ -32,24 +35,27 @@ interface BarRect {
 @Component({
   selector: 'app-canvas-view',
   standalone: true,
+  imports: [TranslatePipe],
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './styles/canvas-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ws-canvas-shell" data-testid="ws-canvas-view">
       <div class="ws-canvas-bar">
         <div class="ws-canvas-bar-left">
           <span class="ws-canvas-engine-badge">
-            ⚡ CANVAS ENGINE
+            {{ 'canvas.badge' | t }}
           </span>
           <span class="ws-muted ws-small">
-            {{ evalResult().visibleTasks.length }} Aufgaben • Ziehen zum Schwenken • Strg+Scroll zum Zoomen
+            {{ 'canvas.hint' | t : { count: evalResult().visibleTasks.length } }}
           </span>
         </div>
         <div class="ws-canvas-bar-right">
-          <button type="button" class="ws-btn ws-btn-sm" (click)="zoomBy(1.25)">Zoom +</button>
-          <button type="button" class="ws-btn ws-btn-sm" (click)="zoomBy(0.8)">Zoom −</button>
-          <span class="ws-mono-pill">{{ dayWidth().toFixed(0) }} px/T</span>
-          <button type="button" class="ws-btn ws-btn-sm" (click)="jumpToday()">Heute</button>
-          <button type="button" class="ws-btn ws-btn-sm" (click)="fitHorizon()">Fit</button>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="zoomBy(1.25)">{{ 'canvas.zoomIn' | t }}</button>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="zoomBy(0.8)">{{ 'canvas.zoomOut' | t }}</button>
+          <span class="ws-mono-pill">{{ 'canvas.unitPerDay' | t : { px: dayWidth().toFixed(0) } }}</span>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="jumpToday()">{{ 'canvas.today' | t }}</button>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="fitHorizon()">{{ 'canvas.fit' | t }}</button>
           <button
             type="button"
             class="ws-btn ws-btn-sm"
@@ -57,9 +63,9 @@ interface BarRect {
             data-testid="canvas-toggle-radar"
             (click)="showRadar.set(!showRadar())"
           >
-            Radar
+            {{ 'canvas.radar' | t }}
           </button>
-          <button type="button" class="ws-btn ws-btn-sm" (click)="resetView()">Reset</button>
+          <button type="button" class="ws-btn ws-btn-sm" (click)="resetView()">{{ 'common.reset' | t }}</button>
           <button
             type="button"
             class="ws-btn ws-btn-sm"
@@ -67,7 +73,7 @@ interface BarRect {
             data-testid="canvas-toggle-critical"
             (click)="showCriticalPath.set(!showCriticalPath())"
           >
-            Kritischer Pfad ({{ criticalIds().size }})
+            {{ 'canvas.criticalPath' | t : { count: criticalIds().size } }}
           </button>
         </div>
       </div>
@@ -94,7 +100,7 @@ interface BarRect {
               <span class="ws-dot" [style.background]="hb.color"></span>
               <strong>{{ hb.task.title }}</strong>
               @if (hb.critical && showCriticalPath()) {
-                <span class="ws-badge ws-badge-bad">Kritisch</span>
+                <span class="ws-badge ws-badge-bad">{{ 'canvas.criticalBadge' | t }}</span>
               }
             </div>
             <div class="ws-canvas-tt-meta">
@@ -111,8 +117,8 @@ interface BarRect {
         @if (showRadar()) {
           <div class="ws-radar-card" data-testid="ws-canvas-radar">
             <div class="ws-radar-head">
-              <span>RADAR MINIMAP</span>
-              <span>{{ evalResult().visibleTasks.length }} Tasks</span>
+              <span>{{ 'canvas.radarTitle' | t }}</span>
+              <span>{{ 'canvas.radarTasks' | t : { count: evalResult().visibleTasks.length } }}</span>
             </div>
             <canvas
               #radarCanvas
