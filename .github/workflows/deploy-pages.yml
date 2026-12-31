@@ -31,20 +31,30 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
-          cache-dependency-path: angular-jantt/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            angular-jantt/package-lock.json
+
+      # angular-jantt uses both packages through file: links, so their dist must exist first.
+      - name: Build Linked Core Packages
+        run: npm ci && npm run build -w @jantt/core -w @jantt/interop
 
       - name: Install Dependencies
         working-directory: angular-jantt
         run: npm ci
 
+      # The demo unit tests import the built library.
+      - name: Build ngx-jantt Library
+        working-directory: angular-jantt
+        run: npm run build:lib
+
       - name: Run Baseline & Unit Tests
         working-directory: angular-jantt
         run: npm test && npm run test:unit && node --test agenten/terminfolge.test.mjs
 
-      - name: Build ngx-jantt Library & Angular Workspace
+      - name: Build Angular Workspace
         working-directory: angular-jantt
         run: |
-          npm run build:lib
           npx ng build angular-jantt --configuration production --base-href /Jantt/
           cp dist/angular-jantt/browser/index.html dist/angular-jantt/browser/404.html
           touch dist/angular-jantt/browser/.nojekyll

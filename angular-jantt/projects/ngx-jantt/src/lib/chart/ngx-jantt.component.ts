@@ -25,8 +25,8 @@ import {
 import { injectJanttLocale, injectJanttStrings } from '../i18n/providers';
 import {
   injectJanttThemeConfig,
-  isPilandaThemePreset,
-  resolvePilandaForcedMode,
+  isTokenThemePreset,
+  resolveForcedThemeMode,
   type JanttDensity,
   type JanttThemeMode
 } from '../theme/theme';
@@ -45,7 +45,8 @@ import type {
   JanttFailureEvent,
   PlanRule,
   ProjectPlan,
-  ProjectTask
+  ProjectTask,
+  RendererBridgeOptions
 } from '../contracts/project-plan';
 
 interface ActiveDialogState {
@@ -71,11 +72,11 @@ interface ActiveDialogState {
           </h2>
           @if (plan().meta.end) {
             <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-meta-end">
-              {{ resolvedLabels().projectEnd }}: {{ plan().meta.end }}
+              {{ resolvedLabels().projectEnd }}: {{ projectEnd() }}
             </span>
           }
           <span class="ngx-jantt-meta-badge" data-testid="ngx-jantt-task-count">
-            {{ plan().tasks.length }} {{ resolvedLabels().tasksCount }}
+            {{ plan().tasks.length }} {{ plan().tasks.length === 1 ? resolvedLabels().tasksCountOne : resolvedLabels().tasksCount }}
           </span>
           @if (effectiveReadOnly()) {
             <span
@@ -159,7 +160,8 @@ interface ActiveDialogState {
           [readOnly]="effectiveReadOnly()"
           [canEditLocks]="canEditLocks()"
           [errorMessage]="dialogError()"
-          [categoryColor]="taskCategoryColor(dlg.task)"
+          [categoryColor]="plan().categories?.[dlg.task.category ?? '']?.color"
+          [categoryLabel]="plan().categories?.[dlg.task.category ?? '']?.label"
           [externalDeleted]="!!dlg.externalDeleted"
           [labels]="resolvedLabels()"
           (dirtyChange)="dialogDirty = $event"
@@ -184,9 +186,13 @@ export class NgxJanttComponent implements OnDestroy {
   readonly autoCascade = input<boolean>(true);
   readonly locale = input<JanttLocale | undefined>(undefined);
   readonly labels = input<Partial<NgxJanttLabels> | undefined>(undefined);
+  /** Tasks the chart leaves out, e.g. for a host-side filter. They stay in the plan and in every change. */
+  readonly hiddenTaskIds = input<readonly string[]>([]);
+  readonly dimmedTaskIds = input<readonly string[]>([]);
 
   readonly planChange = output<ProjectPlan>();
   readonly taskSelected = output<ProjectTask>();
+  readonly taskAddRequested = output<void>();
   readonly failed = output<JanttFailureEvent>();
 
   private readonly doc = inject(DOCUMENT);
@@ -200,7 +206,7 @@ export class NgxJanttComponent implements OnDestroy {
     () => this.locale() ?? this.injectedLocale()
   );
   protected readonly effectiveTheme = computed<string>(
-    () => this.theme() ?? this.injectedThemeConfig().preset ?? 'pilanda'
+    () => this.theme() ?? this.injectedThemeConfig().preset ?? 'auto'
   );
   protected readonly effectiveDensity = computed<JanttDensity | undefined>(
     () => this.density() ?? this.injectedThemeConfig().density
@@ -214,8 +220,8 @@ export class NgxJanttComponent implements OnDestroy {
   }));
   protected readonly effectiveThemeMode = computed<JanttThemeMode>(() => {
     const activeTheme = this.effectiveTheme();
-    if (isPilandaThemePreset(activeTheme)) {
-      const forced = resolvePilandaForcedMode(activeTheme, this.injectedThemeConfig().mode);
+    if (isTokenThemePreset(activeTheme)) {
+      const forced = resolveForcedThemeMode(activeTheme, this.injectedThemeConfig().mode);
       return forced ?? this.documentThemeMode();
     }
     return getTheme(activeTheme)?.mode === 'dark' ? 'dark' : 'light';
@@ -235,6 +241,14 @@ export class NgxJanttComponent implements OnDestroy {
     () => this.readOnly() || this.saving() || !this.supportStatus().supported
   );
 
+  protected readonly projectEnd = computed(() => {
+    const end = this.plan().meta.end ?? '';
+    const date = new Date(`${end}T00:00:00Z`);
+    return Number.isNaN(date.getTime())
+      ? end
+      : date.toLocaleDateString(this.effectiveLocale(), { dateStyle: 'medium', timeZone: 'UTC' });
+  });
+
   protected readonly errorBanner = signal<string | null>(null);
   protected readonly dialogError = signal<string | null>(null);
   protected readonly activeDialog = signal<ActiveDialogState | null>(null);
@@ -245,6 +259,16 @@ export class NgxJanttComponent implements OnDestroy {
   private readonly effectiveAutoCascade = computed(
     () => this.autoCascade() && !this.autoCascadeDisabledByDrift()
   );
+
+  private readonly bridgeOptions = computed<RendererBridgeOptions>(() => ({
+    readOnly: this.effectiveReadOnly(),
+    autoCascade: this.effectiveAutoCascade(),
+    canEditLocks: this.canEditLocks(),
+    theme: this.effectiveTheme(),
+    locale: this.effectiveLocale(),
+    hiddenTaskIds: this.hiddenTaskIds(),
+    dimmedTaskIds: this.dimmedTaskIds()
+  }));
 
   private readonly chartHostRef = viewChild<ElementRef<HTMLElement>>('chartHost');
   private bridge: JanttChartBridge | null = null;
@@ -274,19 +298,18 @@ export class NgxJanttComponent implements OnDestroy {
 
     effect(() => {
       const currentPlan = this.plan();
-      const ro = this.effectiveReadOnly();
+      const options = this.bridgeOptions();
       const isSaving = this.saving();
-      const cascade = this.effectiveAutoCascade();
-      const editLocks = this.canEditLocks();
       const activeTheme = this.effectiveTheme();
-      const activeMode = this.effectiveThemeMode();
       const activeDensity = this.effectiveDensity();
       const activeBrand = this.effectiveBrandColor();
       const activeTokens = this.effectiveThemeTokens();
 
+      this.effectiveThemeMode(); // re-run on a light/dark switch so the bridge re-reads the host's tokens
       this.applyHostThemeVars(activeTheme, activeDensity, activeBrand, activeTokens);
 
       if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
+        const hadOpenDialog = this.activeDialog() !== null;
         this.activeDialog.set(null);
         this.dialogDirty = false;
         this.dialogError.set(null);
@@ -294,8 +317,12 @@ export class NgxJanttComponent implements OnDestroy {
         this.autoCascadeDisabledByDrift.set(false);
         this.pendingCommitPlan = null;
         this.pendingCommitBase = null;
-        this.focusReturnTarget = null;
-        this.focusReturnTaskId = null;
+        if (hadOpenDialog) {
+          this.restoreFocusOrigin();
+        } else {
+          this.focusReturnTarget = null;
+          this.focusReturnTaskId = null;
+        }
       } else if (this.lastPlanRef !== null && this.lastPlanRef !== currentPlan) {
         untracked(() => this.reconcileOpenDialogWithPlan(currentPlan));
       }
@@ -317,13 +344,7 @@ export class NgxJanttComponent implements OnDestroy {
       this.lastPlanRef = currentPlan;
 
       if (this.isBrowserReady && this.bridge) {
-        this.bridge.update(toJantt(chartPlan), {
-          readOnly: ro,
-          autoCascade: cascade,
-          canEditLocks: editLocks,
-          theme: activeTheme,
-          themeMode: activeMode
-        });
+        this.bridge.update(toJantt(chartPlan, { locale: options.locale }), options);
       }
     });
   }
@@ -344,20 +365,21 @@ export class NgxJanttComponent implements OnDestroy {
     return this.plan().tasks.filter((t) => t.id !== excludeTaskId);
   }
 
-  protected taskCategoryColor(task: ProjectTask): string | undefined {
-    const catKey = task.category;
-    if (!catKey) return undefined;
-    return this.plan().categories?.[catKey]?.color;
-  }
-
   protected openCreateDialog(): void {
-    if (this.effectiveReadOnly() || !this.useBuiltInDialog()) {
+    if (this.effectiveReadOnly()) {
+      return;
+    }
+    if (!this.useBuiltInDialog()) {
+      this.taskAddRequested.emit();
       return;
     }
     this.captureFocusOrigin(null);
     const current = this.plan();
+    const today = new Date().toISOString().slice(0, 10);
+    const fallbackDate =
+      current.meta.end && current.meta.end < today ? current.meta.end : today;
     const defaultStart =
-      current.tasks[0]?.start || current.meta.start || '2027-01-10';
+      current.tasks[0]?.start || current.meta.start || fallbackDate;
     const defaultEnd = defaultStart;
     const newTask: ProjectTask = {
       id: createNextTaskId(current.tasks),
@@ -402,6 +424,7 @@ export class NgxJanttComponent implements OnDestroy {
         : event;
     const outcome = processDialogSave(effectiveEvent, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
+      autoResolve: this.effectiveAutoCascade(),
       locale: this.effectiveLocale()
     });
     if (!outcome.ok) {
@@ -427,7 +450,12 @@ export class NgxJanttComponent implements OnDestroy {
   }
 
   private readDocumentThemeMode(): JanttThemeMode {
-    const attr = this.doc?.documentElement?.getAttribute('data-theme')?.toLowerCase();
+    const hostEl = this.hostRef?.nativeElement;
+    const themedAncestor = hostEl?.parentElement?.closest?.('[data-theme]');
+    const attr = (
+      themedAncestor?.getAttribute('data-theme') ??
+      this.doc?.documentElement?.getAttribute('data-theme')
+    )?.toLowerCase();
     return attr === 'dark' ? 'dark' : 'light';
   }
 
@@ -441,10 +469,20 @@ export class NgxJanttComponent implements OnDestroy {
         this.documentThemeMode.set(nextMode);
       }
     });
-    this.themeObserver.observe(this.doc.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme']
-    });
+    const observed = new Set<Element>();
+    observed.add(this.doc.documentElement);
+    if (this.doc.body) observed.add(this.doc.body);
+    let cursor: HTMLElement | null = this.hostRef?.nativeElement?.parentElement ?? null;
+    while (cursor) {
+      observed.add(cursor);
+      cursor = cursor.parentElement;
+    }
+    for (const target of observed) {
+      this.themeObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+      });
+    }
   }
 
   private applyHostThemeVars(
@@ -468,11 +506,11 @@ export class NgxJanttComponent implements OnDestroy {
     }
     this.appliedTokenKeys = [];
 
-    const normalizedTheme = themeId || 'pilanda';
-    if (isPilandaThemePreset(normalizedTheme)) {
-      const forcedMode = resolvePilandaForcedMode(normalizedTheme, this.injectedThemeConfig().mode);
+    const normalizedTheme = themeId || 'auto';
+    if (isTokenThemePreset(normalizedTheme)) {
+      const forcedMode = resolveForcedThemeMode(normalizedTheme, this.injectedThemeConfig().mode);
       const effectiveMode = forcedMode ?? this.documentThemeMode();
-      el.dataset['ngxJanttPilanda'] = 'true';
+      el.dataset['ngxJanttTokens'] = 'true';
       el.dataset['ngxJanttTheme'] = normalizedTheme;
       el.dataset['ngxJanttMode'] = effectiveMode;
       if (forcedMode) {
@@ -481,7 +519,7 @@ export class NgxJanttComponent implements OnDestroy {
         el.removeAttribute('data-theme');
       }
     } else {
-      delete el.dataset['ngxJanttPilanda'];
+      delete el.dataset['ngxJanttTokens'];
       el.removeAttribute('data-theme');
       const themeDef = getTheme(normalizedTheme);
       if (themeDef) {
@@ -530,6 +568,7 @@ export class NgxJanttComponent implements OnDestroy {
         this.activeDialog.set(null);
         this.dialogDirty = false;
         this.dialogError.set(null);
+        this.restoreFocusOrigin();
       } else if (!open.externalDeleted) {
         this.activeDialog.set({
           ...open,
@@ -576,10 +615,14 @@ export class NgxJanttComponent implements OnDestroy {
       }
       if (taskId) {
         const host = this.chartHostRef()?.nativeElement;
-        const bar = host?.querySelector<HTMLElement>(
-          `.jantt-task-bar[data-task-id="${CSS.escape(taskId)}"]`
+        const safeId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(taskId)
+            : taskId.replace(/["\\]/g, '\\$&');
+        const targetEl = host?.querySelector<HTMLElement>(
+          `.jantt-task-bar[data-task-id="${safeId}"], .jantt-milestone[data-task-id="${safeId}"], .jantt-label-row[data-row-id="${safeId}"]`
         );
-        bar?.focus();
+        targetEl?.focus();
       }
     });
   }
@@ -602,16 +645,10 @@ export class NgxJanttComponent implements OnDestroy {
           });
         }
       },
-      {
-        readOnly: this.effectiveReadOnly(),
-        autoCascade: this.effectiveAutoCascade(),
-        canEditLocks: this.canEditLocks(),
-        theme: this.effectiveTheme(),
-        themeMode: this.effectiveThemeMode()
-      }
+      this.bridgeOptions()
     );
 
-    this.bridge.mount(toJantt(this.plan()));
+    this.bridge.mount(toJantt(this.plan(), { locale: this.effectiveLocale() }));
   }
 
   private handleTaskSelected(taskId: string): void {
@@ -649,6 +686,7 @@ export class NgxJanttComponent implements OnDestroy {
     const confirmed = this.plan();
     const outcome = processChartCommit(draft, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
+      autoResolve: this.effectiveAutoCascade(),
       locale: this.effectiveLocale()
     });
 
@@ -693,12 +731,6 @@ export class NgxJanttComponent implements OnDestroy {
 
   private resyncConfirmedChart(): void {
     if (!this.bridge) return;
-    this.bridge.update(toJantt(this.plan()), {
-      readOnly: this.effectiveReadOnly(),
-      autoCascade: this.effectiveAutoCascade(),
-      canEditLocks: this.canEditLocks(),
-      theme: this.effectiveTheme(),
-      themeMode: this.effectiveThemeMode()
-    });
+    this.bridge.update(toJantt(this.plan(), { locale: this.effectiveLocale() }), this.bridgeOptions());
   }
 }

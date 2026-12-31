@@ -1,7 +1,19 @@
 import { getTheme, renderJantt } from '@jantt/core';
 import type { JanttData, JanttInstance, JanttOptions, Task } from '@jantt/core';
 import type { RendererBridgeCallbacks, RendererBridgeOptions } from '../contracts/project-plan';
-import { isPilandaThemePreset } from '../theme/theme';
+import { isTokenThemePreset } from '../theme/theme';
+import { de } from '@jantt/core/locales/de';
+
+const HOVER_CARD_TOKENS = [
+  '--jantt-accent', '--jantt-bg', '--jantt-border', '--jantt-border-strong', '--jantt-border-subtle',
+  '--jantt-font-mono', '--jantt-font-sans', '--jantt-surface', '--jantt-text', '--jantt-text-dim',
+  '--jantt-text-muted'
+];
+
+/** Core hides tasks by their properties only, so hidden ones carry this custom field inside the chart. */
+const HIDDEN_FIELD = '__ngxHidden';
+
+let chartCount = 0;
 
 /**
  * Encapsulates `@jantt/core`'s `renderJantt`, `update()`, and `destroy()`
@@ -11,6 +23,7 @@ import { isPilandaThemePreset } from '../theme/theme';
 export class JanttChartBridge {
   private instance: JanttInstance | null = null;
   private sidebarSink: HTMLElement | null = null;
+  private readonly dimStyle = document.createElement('style');
   private lifecycle = new AbortController();
   private destroyed = false;
   private syncing = false;
@@ -24,6 +37,8 @@ export class JanttChartBridge {
     options: RendererBridgeOptions
   ) {
     this.currentOptions = { ...options };
+    container.dataset['ngxJanttChart'] = String(++chartCount);
+    container.after(this.dimStyle);
   }
 
   mount(initialData: JanttData): void {
@@ -41,7 +56,9 @@ export class JanttChartBridge {
     const janttOptions = this.buildJanttOptions();
     this.syncing = true;
     try {
-      this.instance = renderJantt(this.container, structuredClone(this.lastData), janttOptions);
+      this.instance = renderJantt(this.container, this.chartData(this.lastData), janttOptions);
+      this.releaseChartTokens();
+      this.dimTasks();
       this.decorateKeyboardTargets();
     } finally {
       this.syncing = false;
@@ -60,7 +77,9 @@ export class JanttChartBridge {
 
     this.syncing = true;
     try {
-      this.instance.update(structuredClone(this.lastData), this.buildJanttOptions());
+      this.instance.update(this.chartData(this.lastData), this.buildJanttOptions());
+      this.releaseChartTokens();
+      this.dimTasks();
       this.decorateKeyboardTargets();
     } finally {
       this.syncing = false;
@@ -71,7 +90,25 @@ export class JanttChartBridge {
     if (this.destroyed) return;
     this.destroyed = true;
     this.lifecycle.abort();
+    this.dimStyle.remove();
     this.destroyInstanceOnly();
+  }
+
+  private chartData(source: JanttData): JanttData {
+    const data = structuredClone(source);
+    const hidden = new Set(this.currentOptions.hiddenTaskIds);
+    for (const task of data.tasks) {
+      if (hidden.has(task.id)) task.fields = { ...task.fields, [HIDDEN_FIELD]: true };
+    }
+    return data;
+  }
+
+  /** A style rule instead of classes, because core rebuilds its rows and bars on every zoom. */
+  private dimTasks(): void {
+    const ids = this.currentOptions.dimmedTaskIds.map((id) => JSON.stringify(id));
+    const targets = ids.map((id) => `[data-task-id=${id}], [data-row-id=${id}]`).join(', ');
+    this.dimStyle.textContent =
+      targets && `[data-ngx-jantt-chart="${this.container.dataset['ngxJanttChart']}"] :is(${targets}) { opacity: 0.35; }`;
   }
 
   private destroyInstanceOnly(): void {
@@ -89,19 +126,35 @@ export class JanttChartBridge {
     }
   }
 
+  /** Hover cards mount on `<body>`, outside the host, so core needs the host's resolved tokens for them. */
+  private readHoverCardTokens(): Record<string, string> {
+    const style = getComputedStyle(this.container);
+    const tokens = Object.fromEntries(HOVER_CARD_TOKENS.map((name) => [name, style.getPropertyValue(name)]));
+    // The card uses the accent for small text, where a fill colour is too dark in dark mode.
+    return { ...tokens, '--jantt-accent': tokens['--jantt-text'] };
+  }
+
+  /** Core also pins those tokens on the chart itself, which must keep following the page's live tokens. */
+  private releaseChartTokens(): void {
+    if (!isTokenThemePreset(this.currentOptions.theme)) return;
+    const chart = this.container.querySelector<HTMLElement>('.jantt-container');
+    for (const name of HOVER_CARD_TOKENS) chart?.style.removeProperty(name);
+  }
+
   private buildJanttOptions(): JanttOptions {
-    const themeId = this.currentOptions.theme || 'pilanda';
-    const isPilanda = isPilandaThemePreset(themeId);
-    const themeDef = isPilanda ? undefined : getTheme(themeId);
-    const modeClass =
-      this.currentOptions.themeMode === 'dark' ? 'jantt-theme-dark' : 'jantt-theme-light';
+    const themeId = this.currentOptions.theme;
+    const usesTokens = isTokenThemePreset(themeId);
+    const themeDef = usesTokens ? undefined : getTheme(themeId ?? '');
     return {
+      locale: this.currentOptions.locale === 'de' ? de : 'en',
       readOnly: this.currentOptions.readOnly,
       autoCascade: this.currentOptions.autoCascade,
-      theme: isPilanda ? undefined : themeDef?.vars,
-      themeClassName: isPilanda ? modeClass : (themeDef?.className ?? 'jantt-theme-light'),
+      theme: usesTokens ? this.readHoverCardTokens() : themeDef?.vars,
+      // A core theme class would overwrite the design tokens the chart inherits from its host.
+      themeClassName: usesTokens ? '' : (themeDef?.className ?? 'jantt-theme-light'),
       viewport: {
-        autoCascade: this.currentOptions.autoCascade
+        autoCascade: this.currentOptions.autoCascade,
+        exclusions: { attributes: { customFields: [{ key: HIDDEN_FIELD, values: [] }] } }
       },
       sidebarContainer: this.sidebarSink ?? undefined,
       renderDetail: (task: Task, _container: HTMLElement, api) => {
@@ -129,7 +182,13 @@ export class JanttChartBridge {
           }
           return;
         }
-        this.callbacks.onCommit(structuredClone(draft));
+        const clean = structuredClone(draft);
+        for (const task of clean.tasks) {
+          if (!task.fields?.[HIDDEN_FIELD]) continue;
+          delete task.fields[HIDDEN_FIELD];
+          if (Object.keys(task.fields).length === 0) delete task.fields;
+        }
+        this.callbacks.onCommit(clean);
       },
       onError: (error: Error) => {
         if (this.destroyed) return;

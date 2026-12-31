@@ -11,6 +11,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: 'artifacts/e2e-results.json' }]],
   use: {
     headless: true,
+    locale: 'de-AT',
     viewport: { width: 1366, height: 900 }
   },
   projects: [

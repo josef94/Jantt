@@ -15,21 +15,19 @@ import {
 export type JanttThemeMode = 'light' | 'dark';
 export type JanttDensity = 'compact' | 'standard' | 'comfortable';
 export type JanttThemePreset =
-  | 'pilanda'
-  | 'pilanda-light'
-  | 'pilanda-dark'
+  | 'auto'
   | 'light'
   | 'dark'
   | (string & {});
 
 export interface JanttThemeConfig {
-  /** Theme preset (`'pilanda'`, `'pilanda-light'`, `'pilanda-dark'`, or a `@jantt/core` theme ID). */
+  /** Theme preset (`'auto'` default, `'light'`, `'dark'`, or a `@jantt/core` theme ID). */
   preset?: JanttThemePreset;
-  /** Optional explicit mode override for `'pilanda'` when not following `<html data-theme>`. */
+  /** Optional explicit mode for `'auto'` when not following `<html data-theme>`. */
   mode?: JanttThemeMode;
   /** Density preset (`'compact'` default, `'standard'`, or `'comfortable'`). */
   density?: JanttDensity;
-  /** Optional single brand token (`--ds-brand`) from which the OKLCH ramp is derived. */
+  /** Optional single brand token (`--ds-brand`) from which all accent tokens are derived. */
   brandColor?: string;
   /** Optional CSS custom property overrides (e.g. `{ '--ds-radius': '2px', '--jantt-bar-radius': '4px' }`). */
   tokens?: Readonly<Record<string, string>>;
@@ -42,7 +40,7 @@ export interface JanttThemeServiceOptions {
   themeStorageKey?: string | null;
   /** localStorage key for density; `null` disables persistence. */
   densityStorageKey?: string | null;
-  /** Default mode when nothing is stored. Defaults to `'light'` (Pilanda decision 0065). */
+  /** Default mode when nothing is stored. Defaults to `'light'`. */
   defaultTheme?: JanttThemeMode;
   /** Default density when nothing is stored. Defaults to `'compact'`. */
   defaultDensity?: JanttDensity;
@@ -50,8 +48,8 @@ export interface JanttThemeServiceOptions {
 
 const DEFAULT_CONFIG_SIGNAL: Signal<JanttThemeConfig> = signal<JanttThemeConfig>({}).asReadonly();
 const DEFAULT_SERVICE_OPTIONS: Required<JanttThemeServiceOptions> = {
-  themeStorageKey: 'pilanda.jantt.theme',
-  densityStorageKey: 'pilanda.jantt.density',
+  themeStorageKey: 'jantt.theme',
+  densityStorageKey: 'jantt.density',
   defaultTheme: 'light',
   defaultDensity: 'compact'
 };
@@ -75,36 +73,25 @@ export const JANTT_THEME_SERVICE_OPTIONS = new InjectionToken<JanttThemeServiceO
   }
 );
 
-/** Returns true for Pilanda Design System theme presets (`pilanda`, `pilanda-light`, `pilanda-dark`, `light`, `dark`). */
-export function isPilandaThemePreset(theme: string | undefined): boolean {
-  const normalized = (theme ?? 'pilanda').trim().toLowerCase();
-  return (
-    normalized === '' ||
-    normalized === 'pilanda' ||
-    normalized === 'pilanda-light' ||
-    normalized === 'pilanda-dark' ||
-    normalized === 'light' ||
-    normalized === 'dark'
-  );
+/** True for presets styled by `--ds-*` design tokens (`auto`, `light`, `dark`), false for `@jantt/core` themes. */
+export function isTokenThemePreset(theme: string | undefined): boolean {
+  return ['', 'auto', 'light', 'dark'].includes((theme ?? '').trim().toLowerCase());
 }
 
 /**
- * Resolves the forced light/dark mode of a Pilanda preset, or `undefined` when the preset
+ * Resolves the forced light/dark mode of a token preset, or `undefined` when the preset
  * should inherit `data-theme` from an ancestor element or `<html>`.
  */
-export function resolvePilandaForcedMode(
+export function resolveForcedThemeMode(
   theme: string | undefined,
   explicitMode?: JanttThemeMode
 ): JanttThemeMode | undefined {
-  const normalized = (theme ?? 'pilanda').trim().toLowerCase();
-  if (normalized === 'pilanda-dark' || normalized === 'dark') return 'dark';
-  if (normalized === 'pilanda-light' || normalized === 'light') return 'light';
-  return explicitMode;
+  const normalized = theme?.trim().toLowerCase();
+  return normalized === 'dark' || normalized === 'light' ? normalized : explicitMode;
 }
 
 /**
  * Configures `<ngx-jantt>` theming for the injector subtree using a static object or reactive getter.
- * Mirrors Pilanda's reactive DI pattern (`provideUiStrings`).
  */
 export function provideJanttTheme(config: JanttThemeConfig | JanttThemeSource): Provider {
   if (typeof config !== 'function') {
@@ -152,8 +139,7 @@ function writeStored(key: string | null, value: string, storage?: Storage): void
 }
 
 /**
- * Optional root service mirroring Pilanda's `UiThemeService` & `UiDensityService`.
- * Manages `data-theme`, `data-density`, and `--ds-brand` on `document.documentElement`.
+ * Optional root service that manages `data-theme`, `data-density`, and `--ds-brand` on `document.documentElement`.
  */
 @Injectable({ providedIn: 'root' })
 export class JanttThemeService {
@@ -188,8 +174,10 @@ export class JanttThemeService {
       const brand = this.brandColorState();
       if (brand) {
         this.root.style.setProperty('--ds-brand', brand);
+        this.root.setAttribute('data-ngx-jantt-brand', 'true');
       } else {
         this.root.style.removeProperty('--ds-brand');
+        this.root.removeAttribute('data-ngx-jantt-brand');
       }
     });
   }

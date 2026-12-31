@@ -3,6 +3,7 @@ import '../i18n/register-de-workspace';
 import { addDays, calculateCriticalPath } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
 import { I18nService } from '../i18n/i18n.service';
+import { IsoDatePipe } from '../i18n/iso-date.pipe';
 import { TranslatePipe } from '../i18n/t.pipe';
 import {
   WORKFLOW_STATUS_DEFS,
@@ -21,7 +22,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
 @Component({
   selector: 'app-tasks-view',
   standalone: true,
-  imports: [ResourceLevelingPanelComponent, TranslatePipe],
+  imports: [IsoDatePipe, ResourceLevelingPanelComponent, TranslatePipe],
   encapsulation: ViewEncapsulation.None,
   styleUrl: './styles/tasks-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,7 +31,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
       <!-- Playground Summary Header Card -->
       <div class="ws-tasks-hero">
         <div class="ws-tasks-hero-left">
-          <h3 class="ws-section-title">{{ 'tasks.title' | t }}</h3>
+          <h2 class="ws-section-title">{{ 'tasks.title' | t }}</h2>
           <p class="ws-muted ws-small">
             {{ 'tasks.summary' | t : { filtered: filteredTasks().length, total: plan().tasks.length, completed: completedCount(), inProgress: inProgressCount() } }}
           </p>
@@ -50,6 +51,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
           <input
             type="search"
             class="ws-search-input"
+            [attr.aria-label]="'tasks.searchPlaceholder' | t"
             [placeholder]="'tasks.searchPlaceholder' | t"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
@@ -75,17 +77,6 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               {{ 'tasks.layoutCards' | t }}
             </button>
           </div>
-
-          @if (!readOnly()) {
-            <button
-              type="button"
-              class="ws-btn ws-btn-primary ws-btn-sm"
-              data-testid="tasks-add-btn"
-              (click)="addTaskRequest.emit()"
-            >
-              {{ 'common.add' | t }}
-            </button>
-          }
         </div>
       </div>
 
@@ -204,11 +195,12 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       class="ws-check-btn"
                       [class.is-checked]="statusDef.id === 'completed'"
                       [disabled]="readOnly()"
+                      [attr.aria-label]="(statusDef.id === 'completed' ? ('tasks.markOpen' | t) : ('tasks.markDone' | t)) + ': ' + task.title"
                       [title]="statusDef.id === 'completed' ? ('tasks.markOpen' | t) : ('tasks.markDone' | t)"
                       [attr.data-testid]="'tasks-toggle-done-' + task.id"
                       (click)="toggleCompletion(task)"
                     >
-                      {{ statusDef.id === 'completed' ? '✓' : '' }}
+                      <span aria-hidden="true">{{ statusDef.id === 'completed' ? '✓' : '' }}</span>
                     </button>
                   </td>
                   <td>
@@ -248,14 +240,15 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       <span>{{ task['assignee'] || task.role || '—' }}</span>
                     </span>
                   </td>
-                  <td class="ws-mono">{{ task.start }} → {{ task.end }}</td>
+                  <td class="ws-mono">{{ task.start | isoDate }} → {{ task.end | isoDate }}</td>
                   <td>
                     <select
-                      class="kb-status-select"
+                      class="ws-select-sm kb-status-select"
+                      [attr.aria-label]="task.title"
                       [disabled]="readOnly()"
                       [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
-                      (change)="updateStatus(task, $any($event.target).value)"
+                      (change)="updateStatus(task, $any($event.target).value); $any($event.target).value = statusDef.id"
                     >
                       @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
                         <option [value]="opt.id" [selected]="statusDef.id === opt.id">{{ getStatusMessageKeys(opt.id).labelKey | t }}</option>
@@ -275,10 +268,11 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       <button
                         type="button"
                         class="ws-icon-danger-btn"
+                        [attr.aria-label]="('tasks.deleteTitle' | t) + ': ' + task.title"
                         [title]="'tasks.deleteTitle' | t"
                         (click)="deleteTask(task.id)"
                       >
-                        🗑
+                        <span aria-hidden="true">🗑</span>
                       </button>
                     </td>
                   }
@@ -339,7 +333,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               </button>
 
               <div class="kb-card-meta">
-                <span class="kb-dates">{{ task.start }} → {{ task.end }}</span>
+                <span class="kb-dates">{{ task.start | isoDate }} → {{ task.end | isoDate }}</span>
                 @if (task['assignee'] || task.role) {
                   <span class="kb-assignee">
                     <span class="kb-avatar" [style.background]="catColor">{{ getInitials(task['assignee'] || task.role) }}</span>
@@ -369,19 +363,26 @@ import { WorkspaceFilterService } from './workspace-filter.service';
 
               <div class="ws-task-card-foot">
                 <select
-                  class="kb-status-select"
+                  class="ws-select-sm kb-status-select"
+                  [attr.aria-label]="task.title"
                   [disabled]="readOnly()"
                   [style.--status-accent]="statusDef.accent"
                   [value]="statusDef.id"
-                  (change)="updateStatus(task, $any($event.target).value)"
+                  (change)="updateStatus(task, $any($event.target).value); $any($event.target).value = statusDef.id"
                 >
                   @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
                     <option [value]="opt.id" [selected]="statusDef.id === opt.id">● {{ getStatusMessageKeys(opt.id).labelKey | t }}</option>
                   }
                 </select>
                 @if (!readOnly()) {
-                  <button type="button" class="ws-icon-danger-btn" [title]="'common.delete' | t" (click)="deleteTask(task.id)">
-                    🗑
+                  <button
+                    type="button"
+                    class="ws-icon-danger-btn"
+                    [attr.aria-label]="('common.delete' | t) + ': ' + task.title"
+                    [title]="'common.delete' | t"
+                    (click)="deleteTask(task.id)"
+                  >
+                    <span aria-hidden="true">🗑</span>
                   </button>
                 }
               </div>
@@ -546,12 +547,16 @@ export class TasksViewComponent {
     if (this.readOnly()) return;
     const sel = new Set(this.selectedIds());
     if (sel.size === 0) return;
+    let moved = false;
     const draft = structuredClone(this.plan());
-    draft.tasks = draft.tasks.map((t) =>
-      sel.has(t.id) && !t['locked']
-        ? { ...t, start: addDays(t.start, deltaDays), end: addDays(t.end, deltaDays) }
-        : t
-    );
+    draft.tasks = draft.tasks.map((t) => {
+      if (sel.has(t.id) && !t['locked']) {
+        moved = true;
+        return { ...t, start: addDays(t.start, deltaDays), end: addDays(t.end, deltaDays) };
+      }
+      return t;
+    });
+    if (!moved) return;
     this.planChange.emit(draft);
   }
 

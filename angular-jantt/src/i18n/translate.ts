@@ -8,7 +8,7 @@ const DICTIONARIES: Partial<Record<Locale, unknown>> = { de };
 const DE_AREAS: Record<string, unknown> = {};
 const listeners = new Set<() => void>();
 
-/** Registers additional German area messages loaded lazily with workspace views (Pilanda pattern). */
+/** Registers additional German area messages loaded lazily with workspace views . */
 export function registerDeAreas(areas: Record<string, unknown>): void {
   Object.assign(DE_AREAS, areas);
   for (const listener of listeners) listener();
@@ -66,12 +66,22 @@ export function interpolate(text: string, params?: Params): string {
   );
 }
 
+/** Prefers the plural variant of a key, e.g. `daysCount_one`, when `params.count` is a number. */
+function lookupPlural(dictionary: unknown, key: string, locale: Locale, params?: Params): string | undefined {
+  const count = params?.['count'];
+  const variant =
+    typeof count === 'number'
+      ? lookup(dictionary, `${key}_${new Intl.PluralRules(locale).select(count)}`)
+      : undefined;
+  return variant ?? lookup(dictionary, key);
+}
+
 /** Translates a key for the given locale; falls back to German (incl. lazy areas), then to the raw key. */
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {
   const text =
-    lookup(DICTIONARIES[locale], key) ??
-    lookup(de, key) ??
-    lookup(DE_AREAS, key) ??
+    lookupPlural(DICTIONARIES[locale], key, locale, params) ??
+    lookupPlural(de, key, 'de', params) ??
+    lookupPlural(DE_AREAS, key, 'de', params) ??
     key;
   return interpolate(text, params);
 }

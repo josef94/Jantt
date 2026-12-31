@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   afterNextRender,
   computed,
@@ -12,8 +13,19 @@ import {
   untracked,
   viewChild
 } from '@angular/core';
-import { JANTT_LABELS_DE, type NgxJanttLabels } from '../i18n/messages';
+import { JANTT_LABELS_EN, type NgxJanttLabels } from '../i18n/messages';
 import type { ProjectTask } from '../contracts/project-plan';
+
+let nextDialogUid = 0;
+
+function normalizeHexColor(value: string | undefined, fallback = '#2563EB'): string {
+  const raw = (value ?? '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`;
+  }
+  return fallback;
+}
 
 export interface TaskDialogSaveEvent {
   mode: 'create' | 'edit';
@@ -46,15 +58,15 @@ const FOCUSABLE_SELECTOR =
       class="ngx-jantt-dialog-backdrop"
       data-testid="ngx-jantt-dialog-backdrop"
       (click)="onBackdropClick($event)"
-      (keydown)="onDialogKeydown($event)"
     >
       <aside
         #dialogEl
+        tabindex="-1"
         class="ngx-jantt-dialog"
         [style.width.px]="drawerWidth()"
         role="dialog"
         aria-modal="true"
-        [attr.aria-label]="mode() === 'create' ? labels().createTaskAria : labels().editTaskAria"
+        [attr.aria-labelledby]="titleId"
         data-testid="ngx-jantt-dialog"
         (click)="$event.stopPropagation()"
       >
@@ -62,9 +74,14 @@ const FOCUSABLE_SELECTOR =
         <div
           class="ngx-jantt-drawer-resizer"
           role="separator"
+          tabindex="0"
           aria-orientation="vertical"
+          [attr.aria-valuenow]="drawerWidth()"
+          aria-valuemin="360"
+          aria-valuemax="760"
           [attr.aria-label]="labels().resizeWidthAria"
           (pointerdown)="startDrawerResize($event)"
+          (keydown)="onResizerKeydown($event)"
         >
           <span class="ngx-jantt-drawer-grip"></span>
         </div>
@@ -76,15 +93,18 @@ const FOCUSABLE_SELECTOR =
               @if (task().category) {
                 <span class="ngx-jantt-drawer-cat-pill">
                   <span class="ngx-jantt-drawer-dot" [style.background]="color()"></span>
-                  {{ task().category }}
+                  {{ categoryLabel() || task().category }}
                 </span>
               }
               <span class="ngx-jantt-drawer-id">#{{ task().id }}</span>
               @if (locked()) {
                 <span class="ngx-jantt-drawer-lock-pill">{{ labels().lockedBadge }}</span>
               }
+              @if (readOnly()) {
+                <span class="ngx-jantt-drawer-lock-pill">{{ labels().readOnly }}</span>
+              }
             </div>
-            <h3>{{ mode() === 'create' ? labels().newTaskTitle : (title().trim() || labels().taskDetailsFallback) }}</h3>
+            <h3 [id]="titleId">{{ mode() === 'create' ? labels().newTaskTitle : (title().trim() || labels().readOnlyTaskTitle) }}</h3>
           </div>
           <button
             type="button"
@@ -93,7 +113,7 @@ const FOCUSABLE_SELECTOR =
             data-testid="ngx-jantt-dialog-close"
             (click)="onCancel()"
           >
-            ✕
+            <span aria-hidden="true">✕</span>
           </button>
         </header>
 
@@ -126,18 +146,21 @@ const FOCUSABLE_SELECTOR =
             }
 
             @if (displayedError()) {
-              <div class="ngx-jantt-banner ngx-jantt-banner-error" role="alert" data-testid="ngx-jantt-dialog-error">
+              <div [id]="errorId" class="ngx-jantt-banner ngx-jantt-banner-error" role="alert" data-testid="ngx-jantt-dialog-error">
                 <span>{{ displayedError() }}</span>
               </div>
             }
 
             <div class="ngx-jantt-field">
-              <label for="ngx-jantt-task-title">{{ labels().titleLabel }}</label>
+              <label [for]="idPrefix + '-title'">{{ labels().titleLabel }}</label>
               <input
                 #titleInput
-                id="ngx-jantt-task-title"
+                [id]="idPrefix + '-title'"
                 data-testid="ngx-jantt-input-title"
                 type="text"
+                aria-required="true"
+                [attr.aria-invalid]="displayedError() && !title().trim() ? 'true' : null"
+                [attr.aria-describedby]="displayedError() ? errorId : null"
                 [value]="title()"
                 [disabled]="readOnly()"
                 (input)="onTitleInput($any($event.target).value)"
@@ -148,22 +171,24 @@ const FOCUSABLE_SELECTOR =
             <div class="ngx-jantt-schedule-card">
               <div class="ngx-jantt-row-2">
                 <div class="ngx-jantt-field">
-                  <label for="ngx-jantt-task-start">{{ labels().startDateLabel }}</label>
+                  <label [for]="idPrefix + '-start'">{{ labels().startDateLabel }}</label>
                   <input
-                    id="ngx-jantt-task-start"
+                    [id]="idPrefix + '-start'"
                     data-testid="ngx-jantt-input-start"
                     type="date"
+                    [attr.aria-invalid]="isDateRangeInvalid() ? 'true' : null"
                     [value]="start()"
                     [disabled]="readOnly() || locked()"
                     (input)="onStartInput($any($event.target).value)"
                   />
                 </div>
                 <div class="ngx-jantt-field">
-                  <label for="ngx-jantt-task-end">{{ labels().endDateLabel }}</label>
+                  <label [for]="idPrefix + '-end'">{{ labels().endDateLabel }}</label>
                   <input
-                    id="ngx-jantt-task-end"
+                    [id]="idPrefix + '-end'"
                     data-testid="ngx-jantt-input-end"
                     type="date"
+                    [attr.aria-invalid]="isDateRangeInvalid() ? 'true' : null"
                     [value]="end()"
                     [disabled]="readOnly() || locked()"
                     (input)="onEndInput($any($event.target).value)"
@@ -172,16 +197,22 @@ const FOCUSABLE_SELECTOR =
               </div>
               <div class="ngx-jantt-schedule-span">
                 <span>{{ labels().calculatedDuration }}</span>
-                <strong>{{ durationDays() }} {{ labels().calendarDays }}</strong>
+                <strong [class.ngx-jantt-duration-invalid]="isDateRangeInvalid()">
+                  @if (isDateRangeInvalid()) {
+                    {{ labels().invalidDateRangeError }}
+                  } @else {
+                    {{ durationDays() }} {{ durationDays() === 1 ? labels().calendarDaysOne : labels().calendarDays }}
+                  }
+                </strong>
               </div>
             </div>
 
             <!-- Status & Fortschritt -->
             <div class="ngx-jantt-row-2">
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-status">{{ labels().statusLabel }}</label>
+                <label [for]="idPrefix + '-status'">{{ labels().statusLabel }}</label>
                 <select
-                  id="ngx-jantt-task-status"
+                  [id]="idPrefix + '-status'"
                   data-testid="ngx-jantt-input-status"
                   [value]="status()"
                   [disabled]="readOnly()"
@@ -191,19 +222,23 @@ const FOCUSABLE_SELECTOR =
                   <option value="in-progress" [selected]="status() === 'in-progress'">{{ labels().statusInProgress }}</option>
                   <option value="blocked" [selected]="status() === 'blocked'">{{ labels().statusBlocked }}</option>
                   <option value="completed" [selected]="status() === 'completed'">{{ labels().statusCompleted }}</option>
+                  @if (hasCustomStatus()) {
+                    <option [value]="status()" selected>{{ status() }}</option>
+                  }
                 </select>
               </div>
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-progress">
+                <label [for]="idPrefix + '-progress'">
                   {{ labels().progressLabel }} <span class="ngx-jantt-mono-accent">{{ progressDisplay() }}%</span>
                 </label>
                 <input
-                  id="ngx-jantt-task-progress"
+                  [id]="idPrefix + '-progress'"
                   data-testid="ngx-jantt-input-progress"
                   type="range"
                   min="0"
                   max="100"
                   step="5"
+                  [attr.aria-valuetext]="progressDisplay() + '%'"
                   [value]="progressPercent()"
                   [disabled]="readOnly()"
                   (input)="onProgressInput(+$any($event.target).value)"
@@ -214,9 +249,9 @@ const FOCUSABLE_SELECTOR =
             <!-- Verantwortlich & Priorität -->
             <div class="ngx-jantt-row-2">
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-assignee">{{ labels().assigneeLabel }}</label>
+                <label [for]="idPrefix + '-assignee'">{{ labels().assigneeLabel }}</label>
                 <input
-                  id="ngx-jantt-task-assignee"
+                  [id]="idPrefix + '-assignee'"
                   data-testid="ngx-jantt-input-assignee"
                   type="text"
                   [placeholder]="labels().assigneePlaceholder"
@@ -226,9 +261,9 @@ const FOCUSABLE_SELECTOR =
                 />
               </div>
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-priority">{{ labels().priorityLabel }}</label>
+                <label [for]="idPrefix + '-priority'">{{ labels().priorityLabel }}</label>
                 <select
-                  id="ngx-jantt-task-priority"
+                  [id]="idPrefix + '-priority'"
                   data-testid="ngx-jantt-input-priority"
                   [value]="priority()"
                   [disabled]="readOnly()"
@@ -246,9 +281,9 @@ const FOCUSABLE_SELECTOR =
             <!-- WBS & Planbudget -->
             <div class="ngx-jantt-row-2">
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-wbs">{{ labels().wbsLabel }}</label>
+                <label [for]="idPrefix + '-wbs'">{{ labels().wbsLabel }}</label>
                 <input
-                  id="ngx-jantt-task-wbs"
+                  [id]="idPrefix + '-wbs'"
                   data-testid="ngx-jantt-input-wbs"
                   type="text"
                   [placeholder]="labels().wbsPlaceholder"
@@ -258,14 +293,15 @@ const FOCUSABLE_SELECTOR =
                 />
               </div>
               <div class="ngx-jantt-field">
-                <label for="ngx-jantt-task-cost">{{ labels().budgetLabel }}</label>
+                <label [for]="idPrefix + '-cost'">{{ labels().budgetLabel }}</label>
                 <input
-                  id="ngx-jantt-task-cost"
+                  [id]="idPrefix + '-cost'"
                   data-testid="ngx-jantt-input-cost"
                   type="number"
                   min="0"
                   step="100"
                   placeholder="0"
+                  [attr.aria-invalid]="isBudgetNegative() ? 'true' : null"
                   [value]="estimatedCost()"
                   [disabled]="readOnly()"
                   (input)="onCostInput($any($event.target).value)"
@@ -275,13 +311,14 @@ const FOCUSABLE_SELECTOR =
 
             <!-- Balkenfarbe -->
             <div class="ngx-jantt-field">
-              <label for="ngx-jantt-task-color">{{ labels().colorLabel }}</label>
+              <label [for]="idPrefix + '-color'">{{ labels().colorLabel }}</label>
               <div class="ngx-jantt-color-row">
                 @for (swatch of swatches; track swatch) {
                   <button
                     type="button"
                     class="ngx-jantt-color-swatch"
                     [class.is-selected]="hasCustomColor() && color().toLowerCase() === swatch.toLowerCase()"
+                    [attr.aria-pressed]="hasCustomColor() && color().toLowerCase() === swatch.toLowerCase()"
                     [style.backgroundColor]="swatch"
                     [disabled]="readOnly()"
                     [attr.aria-label]="labels().colorAriaPrefix + ' ' + swatch"
@@ -290,10 +327,10 @@ const FOCUSABLE_SELECTOR =
                   ></button>
                 }
                 <input
-                  id="ngx-jantt-task-color"
+                  [id]="idPrefix + '-color'"
                   data-testid="ngx-jantt-input-color"
                   type="color"
-                  [value]="color()"
+                  [value]="pickerColor()"
                   [disabled]="readOnly()"
                   (input)="onColorChange($any($event.target).value)"
                 />
@@ -316,8 +353,8 @@ const FOCUSABLE_SELECTOR =
             </div>
 
             <!-- Vorgänger -->
-            <div class="ngx-jantt-field">
-              <label>{{ labels().predecessorsLabel }} · {{ selectedPredecessors().length }})</label>
+            <fieldset class="ngx-jantt-predecessors-fieldset">
+              <legend>{{ labels().predecessorsLabel }} ({{ selectedPredecessors().length }})</legend>
               <div class="ngx-jantt-predecessors" data-testid="ngx-jantt-predecessors">
                 @for (candidate of availablePredecessors(); track candidate.id) {
                   <label class="ngx-jantt-predecessor-item">
@@ -334,7 +371,7 @@ const FOCUSABLE_SELECTOR =
                   <span>{{ labels().noOtherTasks }}</span>
                 }
               </div>
-            </div>
+            </fieldset>
 
             <!-- Terminsperre -->
             <label class="ngx-jantt-checkbox-row ngx-jantt-lock-card">
@@ -389,12 +426,18 @@ export class NgxJanttDialogComponent implements OnDestroy {
   readonly canEditLocks = input<boolean>(false);
   readonly errorMessage = input<string | null>(null);
   readonly categoryColor = input<string | undefined>(undefined);
+  readonly categoryLabel = input<string | undefined>(undefined);
   readonly externalDeleted = input<boolean>(false);
-  readonly labels = input<NgxJanttLabels>(JANTT_LABELS_DE);
+  readonly labels = input<NgxJanttLabels>(JANTT_LABELS_EN);
 
   readonly saved = output<TaskDialogSaveEvent>();
   readonly cancelled = output<void>();
   readonly dirtyChange = output<boolean>();
+
+  private readonly uid = ++nextDialogUid;
+  readonly idPrefix = `ngx-jantt-task-${this.uid}`;
+  readonly titleId = `ngx-jantt-dialog-title-${this.uid}`;
+  readonly errorId = `ngx-jantt-dialog-error-${this.uid}`;
 
   readonly swatches = COLOR_SWATCHES;
   readonly drawerWidth = signal<number>(500);
@@ -442,13 +485,35 @@ export class NgxJanttDialogComponent implements OnDestroy {
     return this.progressPercent();
   });
 
+  readonly isDateRangeInvalid = computed(() => {
+    const s = this.start();
+    const e = this.end();
+    if (!s || !e) return false;
+    const ms = Date.parse(`${e}T00:00:00Z`) - Date.parse(`${s}T00:00:00Z`);
+    return Number.isFinite(ms) && ms < 0;
+  });
+
+  readonly isBudgetNegative = computed(() => {
+    const raw = this.estimatedCost().trim();
+    if (!raw) return false;
+    const num = Number(raw);
+    return Number.isFinite(num) && num < 0;
+  });
+
+  readonly hasCustomStatus = computed(() => {
+    const st = this.status();
+    return st !== 'not-started' && st !== 'in-progress' && st !== 'blocked' && st !== 'completed';
+  });
+
+  readonly pickerColor = computed(() => normalizeHexColor(this.color(), '#2563EB'));
+
   readonly durationDays = computed(() => {
     const s = this.start();
     const e = this.end();
     if (!s || !e) return 1;
     const ms = Date.parse(`${e}T00:00:00Z`) - Date.parse(`${s}T00:00:00Z`);
     if (!Number.isFinite(ms)) return 1;
-    return Math.max(1, Math.round(ms / 86_400_000) + 1);
+    return Math.round(ms / 86_400_000) + 1;
   });
 
   private readonly titleInputRef = viewChild<ElementRef<HTMLInputElement>>('titleInput');
@@ -478,6 +543,15 @@ export class NgxJanttDialogComponent implements OnDestroy {
 
       if (!untracked(() => this.hasCustomColor())) {
         this.color.set(catColor || '#2563EB');
+      }
+    });
+
+    effect(() => {
+      const availableIds = new Set(this.availablePredecessors().map((p) => p.id));
+      const selected = untracked(() => this.selectedPredecessors());
+      const pruned = selected.filter((id) => availableIds.has(id));
+      if (pruned.length !== selected.length) {
+        this.selectedPredecessors.set(pruned);
       }
     });
 
@@ -633,6 +707,18 @@ export class NgxJanttDialogComponent implements OnDestroy {
     window.addEventListener('pointercancel', onUp, { signal: controller.signal });
   }
 
+  onResizerKeydown(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 40 : 16;
+    const maxW = typeof window !== 'undefined' ? Math.min(760, Math.floor(window.innerWidth * 0.94)) : 760;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.drawerWidth.set(Math.min(maxW, this.drawerWidth() + step));
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.drawerWidth.set(Math.max(360, this.drawerWidth() - step));
+    }
+  }
+
   onTitleInput(value: string): void {
     this.title.set(value);
     this.titleTouched = true;
@@ -733,6 +819,7 @@ export class NgxJanttDialogComponent implements OnDestroy {
     }
   }
 
+  @HostListener('document:keydown', ['$event'])
   onDialogKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -777,6 +864,16 @@ export class NgxJanttDialogComponent implements OnDestroy {
     if (!effectiveTitle) {
       this.localError.set(this.labels().titleRequiredError);
       this.titleInputRef()?.nativeElement?.focus();
+      return;
+    }
+
+    if ((isCreate || this.startTouched || this.endTouched) && this.isDateRangeInvalid()) {
+      this.localError.set(this.labels().invalidDateRangeError);
+      return;
+    }
+
+    if ((isCreate || this.estimatedCostTouched) && this.isBudgetNegative()) {
+      this.localError.set(this.labels().negativeBudgetError);
       return;
     }
 
@@ -840,13 +937,17 @@ export class NgxJanttDialogComponent implements OnDestroy {
       else delete updated['estimatedCost'];
     }
 
+    const availableIds = new Set(this.availablePredecessors().map((p) => p.id));
+    const prunedPreds = (
+      isCreate || this.predecessorsTouched
+        ? this.selectedPredecessors()
+        : this.initialPredecessorIds()
+    ).filter((id) => availableIds.has(id));
+
     this.saved.emit({
       mode: this.mode(),
       task: updated,
-      predecessorIds:
-        isCreate || this.predecessorsTouched
-          ? [...this.selectedPredecessors()]
-          : [...this.initialPredecessorIds()]
+      predecessorIds: prunedPreds
     });
   }
 }

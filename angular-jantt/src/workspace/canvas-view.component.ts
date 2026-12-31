@@ -16,8 +16,13 @@ import {
 import '../i18n/register-de-workspace';
 import { calculateCriticalPath, diffDays, type CriticalPathResult } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
+import { I18nService } from '../i18n/i18n.service';
+import { IsoDatePipe } from '../i18n/iso-date.pipe';
 import { TranslatePipe } from '../i18n/t.pipe';
 import { WorkspaceFilterService } from './workspace-filter.service';
+
+const headerH = 44;
+const rowH = 34;
 
 interface BarRect {
   task: ProjectTask;
@@ -35,7 +40,7 @@ interface BarRect {
 @Component({
   selector: 'app-canvas-view',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [IsoDatePipe, TranslatePipe],
   encapsulation: ViewEncapsulation.None,
   styleUrl: './styles/canvas-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,13 +87,19 @@ interface BarRect {
         <canvas
           #mainCanvas
           class="ws-main-canvas"
+          tabindex="0"
+          role="application"
+          [attr.aria-label]="'canvas.badge' | t"
           (pointerdown)="onCanvasPointerDown($event)"
           (pointermove)="onCanvasPointerMove($event)"
           (pointerup)="onCanvasPointerUp($event)"
           (pointercancel)="onCanvasPointerUp($event)"
           (pointerleave)="hoveredBar.set(null)"
+          (keydown)="onCanvasKeydown($event)"
           (wheel)="onCanvasWheel($event)"
-        ></canvas>
+        >
+          {{ 'canvas.hint' | t : { count: evalResult().visibleTasks.length } }}
+        </canvas>
 
         @if (hoveredBar(); as hb) {
           <div
@@ -105,7 +116,7 @@ interface BarRect {
             </div>
             <div class="ws-canvas-tt-meta">
               <span>{{ hb.task.id }}</span>
-              <span>{{ hb.task.start }} → {{ hb.task.end }}</span>
+              <span>{{ hb.task.start | isoDate }} → {{ hb.task.end | isoDate }}</span>
               <span>{{ Math.round(hb.progress * 100) }}%</span>
             </div>
             @if (hb.task['assignee']) {
@@ -141,6 +152,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
 
   protected readonly Math = Math;
   protected readonly filterService = inject(WorkspaceFilterService);
+  private readonly i18n = inject(I18nService);
 
   private readonly viewportRef = viewChild<ElementRef<HTMLElement>>('viewportRef');
   private readonly mainCanvasRef = viewChild<ElementRef<HTMLCanvasElement>>('mainCanvas');
@@ -166,6 +178,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   private isRadarDragging = false;
   private radarAbort: AbortController | null = null;
   private lastPlanId = '';
+  private focusedTaskIndex = -1;
 
   protected readonly criticalResult = computed<CriticalPathResult | null>(() => {
     try {
@@ -203,6 +216,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const p = this.plan();
       this.theme();
+      this.i18n.dateLocale();
       this.evalResult();
       this.dayWidth();
       this.scrollX();
@@ -259,11 +273,53 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
 
   jumpToday(): void {
     const today = this.filterService.referenceDate();
-    const { minDate } = this.horizon();
-    const offsetDays = diffDays(minDate, today);
+    const { minDate, maxDate } = this.horizon();
+    const targetDate = today < minDate || today > maxDate ? minDate : today;
+    const offsetDays = diffDays(minDate, targetDate);
     const vpWidth = this.viewportRef()?.nativeElement.clientWidth ?? 900;
-    this.scrollX.set(offsetDays * this.dayWidth() - vpWidth / 3);
+    this.panTo(offsetDays * this.dayWidth() - vpWidth / 3, this.scrollY());
     this.scheduleDraw();
+  }
+
+  onCanvasKeydown(ev: KeyboardEvent): void {
+    const tasks = this.evalResult().visibleTasks;
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      this.panTo(this.scrollX() + 64, this.scrollY());
+    } else if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      this.panTo(this.scrollX() - 64, this.scrollY());
+    } else if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      this.panTo(this.scrollX(), this.scrollY() + rowH);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      this.panTo(this.scrollX(), this.scrollY() - rowH);
+    } else if (ev.key === '+' || ev.key === '=') {
+      ev.preventDefault();
+      this.zoomBy(1.25);
+    } else if (ev.key === '-') {
+      ev.preventDefault();
+      this.zoomBy(0.8);
+    } else if (ev.key === '0') {
+      ev.preventDefault();
+      this.fitHorizon();
+    } else if (ev.key === ']' && tasks.length > 0) {
+      ev.preventDefault();
+      this.focusedTaskIndex = (this.focusedTaskIndex + 1) % tasks.length;
+      this.hoveredBar.set(this.barRects[this.focusedTaskIndex] ?? null);
+    } else if (ev.key === '[' && tasks.length > 0) {
+      ev.preventDefault();
+      this.focusedTaskIndex = (this.focusedTaskIndex - 1 + tasks.length) % tasks.length;
+      this.hoveredBar.set(this.barRects[this.focusedTaskIndex] ?? null);
+    } else if (ev.key === 'Enter' && tasks.length > 0) {
+      const idx = this.focusedTaskIndex >= 0 ? this.focusedTaskIndex : 0;
+      const target = tasks[idx];
+      if (target) {
+        ev.preventDefault();
+        this.taskSelect.emit(target.id);
+      }
+    }
   }
 
   onCanvasPointerDown(ev: PointerEvent): void {
@@ -289,8 +345,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       const dx = ev.clientX - this.panStartX;
       const dy = ev.clientY - this.panStartY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) this.didDragPan = true;
-      this.scrollX.set(this.originScrollX - dx);
-      this.scrollY.set(Math.max(0, this.originScrollY - dy));
+      this.panTo(this.originScrollX - dx, this.originScrollY - dy);
       return;
     }
 
@@ -334,10 +389,24 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
-      this.scrollX.set(this.scrollX() + (ev.shiftKey ? ev.deltaY : ev.deltaX));
+      this.panTo(this.scrollX() + (ev.shiftKey ? ev.deltaY : ev.deltaX), this.scrollY());
     } else {
-      this.scrollY.set(Math.max(0, this.scrollY() + ev.deltaY));
+      this.panTo(this.scrollX(), this.scrollY() + ev.deltaY);
     }
+  }
+
+  /** Keeps part of the plan in view, otherwise panning ends on an empty canvas. */
+  private panTo(x: number, y: number): void {
+    const viewWidth = this.viewportRef()?.nativeElement.clientWidth ?? 0;
+    const planWidth = this.horizon().spanDays * this.dayWidth();
+    this.scrollX.set(Math.min(planWidth - 120, Math.max(120 - viewWidth, x)));
+    this.scrollY.set(this.clampScrollY(y));
+  }
+
+  private clampScrollY(y: number): number {
+    const viewHeight = this.viewportRef()?.nativeElement.clientHeight ?? 0;
+    const planHeight = headerH + 24 + this.evalResult().visibleTasks.length * rowH;
+    return Math.max(0, Math.min(planHeight - viewHeight, y));
   }
 
   onRadarPointer(ev: PointerEvent): void {
@@ -367,8 +436,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     if (!radar || !vp) return;
     const rect = radar.getBoundingClientRect();
     const fracX = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const fracY = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
     const totalW = this.horizon().spanDays * this.dayWidth();
-    this.scrollX.set(fracX * totalW - vp.clientWidth / 2);
+    const totalH = headerH + 24 + this.evalResult().visibleTasks.length * rowH;
+    this.panTo(fracX * totalW - vp.clientWidth / 2, fracY * totalH - vp.clientHeight / 2);
   }
 
   private scheduleDraw(): void {
@@ -403,18 +474,17 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     const muted = style.getPropertyValue('--jantt-text-muted').trim() || '#64748b';
     const accent = style.getPropertyValue('--jantt-accent').trim() || '#036a9e';
     const critColor = style.getPropertyValue('--jantt-critical').trim() || '#dc2626';
+    const font = style.getPropertyValue('--jantt-font-sans').trim() || 'system-ui, sans-serif';
     const todayColor = style.getPropertyValue('--jantt-today').trim() || '#f43f5e';
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
-    const headerH = 44;
-    const rowH = 34;
     const barH = 20;
     const dw = this.dayWidth();
     const sx = this.scrollX();
-    const sy = this.scrollY();
+    const sy = this.clampScrollY(this.scrollY());
     const { minDate, spanDays } = this.horizon();
     const { visibleTasks, dimmedMap } = this.evalResult();
     const critIds = this.criticalIds();
@@ -480,9 +550,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       if (!src || !dst) continue;
       if (Math.max(src.y, dst.y) < headerH - 20 || Math.min(src.y, dst.y) > height + 20) continue;
 
-      const x1 = src.x + src.w;
+      const linkType = (link.type || 'FS').toUpperCase();
+      const x1 = linkType === 'SS' || linkType === 'SF' ? src.x : src.x + src.w;
       const y1 = src.y + src.h / 2;
-      const x2 = dst.x;
+      const x2 = linkType === 'FF' || linkType === 'SF' ? dst.x + dst.w : dst.x;
       const y2 = dst.y + dst.h / 2;
       const isCritLink = this.showCriticalPath() && src.critical && dst.critical;
 
@@ -518,13 +589,13 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     ctx.restore();
 
     // Task bars
-    ctx.font = '600 11px Inter, system-ui, sans-serif';
+    ctx.font = `600 11px ${font}`;
     for (const r of this.barRects) {
       if (r.y + r.h < headerH || r.y > height) continue;
       ctx.save();
       ctx.globalAlpha = r.dimmed ? 0.3 : 1;
 
-      const isMilestone = r.task.start === r.task.end && Boolean(r.task['locked']);
+      const isMilestone = Boolean(r.task['milestone']);
       if (isMilestone) {
         const cx = r.x + Math.min(r.w / 2, 8);
         const cy = r.y + r.h / 2;
@@ -597,7 +668,8 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     ctx.stroke();
 
     ctx.fillStyle = muted;
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.font = `600 11px ${font}`;
+    const monthLabel = new Intl.DateTimeFormat(this.i18n.dateLocale(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
     let lastMonthKey = '';
     for (let d = 0; d < spanDays; d++) {
       const x = d * dw - sx;
@@ -607,7 +679,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       const mKey = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
       if (mKey !== lastMonthKey && (dt.getUTCDate() <= 3 || d === 0)) {
         lastMonthKey = mKey;
-        ctx.fillText(mKey, Math.max(8, x + 6), 26);
+        ctx.fillText(monthLabel.format(dt), Math.max(8, x + 6), 26);
       }
     }
     ctx.restore();

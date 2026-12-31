@@ -4,19 +4,20 @@
   "description": "Angular 22 workspace for the ngx-jantt library and Jantt Angular Workspace demo",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/josef94/Jantt.git",
+    "url": "git+https://github.com/AhmadHassan-BTed/Jantt.git",
     "directory": "angular-jantt"
   },
   "type": "module",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "start:external-theme": "ng serve --configuration external-theme",
     "build": "npm run build:lib && npm run build:demo",
     "build:lib": "ng build ngx-jantt --configuration production",
     "build:demo": "ng build angular-jantt --configuration production",
     "watch": "ng build --watch --configuration development",
-    "test": "node --test tests/baseline.test.mjs",
-    "test:unit": "node --test tests/adapter.test.mjs tests/rules.test.mjs tests/persistence.test.mjs tests/state.test.mjs && npx ng test ngx-jantt --watch=false && npx ng test angular-jantt --watch=false",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:unit": "ng test ngx-jantt --watch=false && ng test angular-jantt --watch=false",
     "pack:lib": "node scripts/pack.mjs",
     "test:consumer": "node scripts/test-consumer.mjs",
     "test:e2e": "node scripts/run-e2e.mjs"
@@ -38,8 +39,8 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
-    "@jantt/core": "1.1.0",
-    "@jantt/interop": "1.1.0",
+    "@jantt/core": "file:../packages/core",
+    "@jantt/interop": "file:../packages/interop",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

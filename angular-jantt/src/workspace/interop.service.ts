@@ -128,7 +128,8 @@ export function triggerFileDownload(filename: string, mimeType: string, content:
 export async function importPlanFromFileText(
   filename: string,
   text: string,
-  basePlan: ProjectPlan
+  basePlan: ProjectPlan,
+  locale: 'de' | 'en' = 'en'
 ): Promise<ProjectPlan> {
   const lower = filename.toLowerCase();
 
@@ -144,29 +145,41 @@ export async function importPlanFromFileText(
       };
     }
     if (Array.isArray(parsed['tasks'])) {
-      return janttToImportedPlan(parsed as unknown as JanttData, basePlan);
+      return janttToImportedPlan(parsed as unknown as JanttData, basePlan, locale);
     }
-    throw new Error('JSON enthält keine gültige Aufgabenliste ("tasks").');
+    throw new Error(
+      locale === 'de'
+        ? 'JSON enthält keine gültige Aufgabenliste ("tasks").'
+        : 'JSON does not contain a valid "tasks" array.'
+    );
   }
 
   const interop = await import('@jantt/interop');
 
   if (lower.endsWith('.xml')) {
-    return janttToImportedPlan(interop.importMsProjectXml(text), basePlan);
+    return janttToImportedPlan(interop.importMsProjectXml(text), basePlan, locale);
   }
 
   if (lower.endsWith('.xer')) {
-    return janttToImportedPlan(interop.importPrimaveraXer(text), basePlan);
+    return janttToImportedPlan(interop.importPrimaveraXer(text), basePlan, locale);
   }
 
   if (lower.endsWith('.csv') || lower.endsWith('.tsv')) {
-    return janttToImportedPlan(interop.importSpreadsheetCsv(text), basePlan);
+    return janttToImportedPlan(interop.importSpreadsheetCsv(text), basePlan, locale);
   }
 
-  throw new Error(`Nicht unterstütztes Dateiformat: ${filename} (erlaubt: .json, .xml, .xer, .csv).`);
+  throw new Error(
+    locale === 'de'
+      ? `Nicht unterstütztes Dateiformat: ${filename} (erlaubt: .json, .xml, .xer, .csv).`
+      : `Unsupported file format: ${filename} (allowed: .json, .xml, .xer, .csv).`
+  );
 }
 
-function janttToImportedPlan(janttData: JanttData, basePlan: ProjectPlan): ProjectPlan {
+function janttToImportedPlan(
+  janttData: JanttData,
+  basePlan: ProjectPlan,
+  locale: 'de' | 'en' = 'en'
+): ProjectPlan {
   const cleanMeta: Record<string, unknown> = { ...(janttData.meta ?? {}) };
   if (cleanMeta['defaultGapDays'] === 0) {
     delete cleanMeta['defaultGapDays'];
@@ -178,7 +191,7 @@ function janttToImportedPlan(janttData: JanttData, basePlan: ProjectPlan): Proje
     tasks: [],
     links: []
   };
-  const imported = fromJantt(janttData, skeleton);
+  const imported = fromJantt(janttData, skeleton, undefined, { locale });
   imported.links = imported.links.map((l) => ({
     ...l,
     type: (l.type || 'FS').toUpperCase(),

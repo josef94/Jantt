@@ -29,9 +29,9 @@ export {
   JANTT_THEME_SERVICE_OPTIONS,
   JanttThemeService,
   injectJanttThemeConfig,
-  isPilandaThemePreset,
+  isTokenThemePreset,
   provideJanttTheme,
-  resolvePilandaForcedMode
+  resolveForcedThemeMode
 } from './lib/theme/theme';
 export type { JanttLocale, NgxJanttLabels } from './lib/i18n/messages';
 export type { JanttLocaleSource, JanttStringsSource } from './lib/i18n/providers';

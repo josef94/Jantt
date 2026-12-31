@@ -139,7 +139,7 @@ export interface PlanCheckOptions {
   rejectUnsupported?: boolean;
   /** When true, allows changing a task's `locked` flag relative to `confirmed`. Defaults to false. */
   allowLockChanges?: boolean;
-  /** Locale for validation and read-only messages. Defaults to `'de'`. */
+  /** Locale for validation and read-only messages. Defaults to `'en'`. */
   locale?: JanttLocale;
 }
 
@@ -148,7 +148,9 @@ export interface RendererBridgeOptions {
   autoCascade: boolean;
   canEditLocks: boolean;
   theme?: string;
-  themeMode?: 'light' | 'dark';
+  locale: JanttLocale;
+  hiddenTaskIds: readonly string[];
+  dimmedTaskIds: readonly string[];
 }
 
 export interface RendererBridgeCallbacks {

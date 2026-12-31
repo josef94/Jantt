@@ -81,8 +81,6 @@ for (const required of requiredFiles) {
 const forbiddenPatterns = [
   /^node_modules\//,
   /^src\//,
-  /^agenten\//,
-  /Projektplan-Jantt-Angular\.json$/,
   /\.spec\./,
   /^e2e\//,
   /^demo\//

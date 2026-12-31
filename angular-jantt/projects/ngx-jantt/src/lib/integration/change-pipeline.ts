@@ -26,6 +26,7 @@ export interface PipelineOutcome {
 
 export interface PipelineOptions {
   allowLockChanges?: boolean;
+  autoResolve?: boolean;
   createLinkId?: CreateLinkIdFn;
   locale?: JanttLocale;
 }
@@ -78,12 +79,13 @@ export function processChartCommit(
 ): PipelineOutcome {
   const createLinkId = options?.createLinkId ?? defaultCreateLinkId;
   const allowLockChanges = options?.allowLockChanges ?? false;
-  const locale: JanttLocale = options?.locale ?? 'de';
+  const autoResolve = options?.autoResolve ?? true;
+  const locale: JanttLocale = options?.locale ?? 'en';
   const msg = getRuleMessages(locale);
 
   let candidate: ProjectPlan;
   try {
-    candidate = fromJantt(janttDraft, confirmed, createLinkId);
+    candidate = fromJantt(janttDraft, confirmed, createLinkId, { locale });
   } catch (error) {
     if (error instanceof AdapterMappingError) {
       return {
@@ -106,12 +108,12 @@ export function processChartCommit(
   }
 
   const check = checkProject(candidate, confirmed, rule, {
-    autoResolve: true,
+    autoResolve,
     rejectUnsupported: true,
     allowLockChanges,
     locale
   });
-  const previewDrifted = check.ok && datesDiffer(candidate, check.plan);
+  const previewDrifted = autoResolve && check.ok && datesDiffer(candidate, check.plan);
 
   if (!check.ok) {
     return {
@@ -146,7 +148,8 @@ export function processDialogSave(
 ): PipelineOutcome {
   const createLinkId = options?.createLinkId ?? defaultCreateLinkId;
   const allowLockChanges = options?.allowLockChanges ?? false;
-  const locale: JanttLocale = options?.locale ?? 'de';
+  const autoResolve = options?.autoResolve ?? true;
+  const locale: JanttLocale = options?.locale ?? 'en';
   const msg = getRuleMessages(locale);
 
   const draft = structuredClone(confirmed);
@@ -204,7 +207,7 @@ export function processDialogSave(
   draft.links = [...preservedOtherLinks, ...nextIncomingLinks];
 
   const check = checkProject(draft, confirmed, rule, {
-    autoResolve: true,
+    autoResolve,
     rejectUnsupported: true,
     allowLockChanges,
     locale

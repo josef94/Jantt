@@ -1,105 +1,65 @@
-# angular-jantt · `ngx-jantt` Bibliothek & Jantt Angular Workspace
+# `ngx-jantt` and the Jantt Angular Workspace
 
-Angular-22-Workspace für die eigenständig installierbare Gantt-Bibliothek **`ngx-jantt`** (auf Basis von `@jantt/core` `1.1.0`) sowie die vollständige **Jantt Angular Workspace**-Anwendung im Swiss-Modernism-Design mit fünf synchronisierten Projektansichten, Interop-Import/Export und lokalem Testspeicher.
+An Angular 22 workspace with two parts:
 
----
+- [`projects/ngx-jantt`](./projects/ngx-jantt/README.md): the installable library with the `<ngx-jantt>` component, the task dialog and the Angular-free `ngx-jantt/rules` entry point.
+- `src/`: a demo application with six synchronized views (Timeline, Canvas, Kanban, Tasks, Analytics, Notes), a JSON editor, undo/redo, a command palette and import/export through `@jantt/interop`.
 
-## Funktionsumfang des Angular Workspace (`npm start`)
+It is not one of the root npm workspaces: Angular 22 needs its own TypeScript version and lock file. It uses `@jantt/core` and `@jantt/interop` from this repository through `file:` links.
 
-- **5 synchronisierte Ansichten:**
-  - **Timeline (`gantt`):** Interaktives `@jantt/core`-Diagramm mit Drag & Drop, Dauer-Resize, Port-zu-Port-Linkziehen, Klick-Entfernen von Verbindungen, automatischer Terminkaskade, Kritischem Pfad, Zoom und integriertem bzw. eigenem Angular-Detaildialog (inkl. Tastaturbedienung). Zustand (Zoom/Scroll) bleibt über View-Wechsel erhalten.
-  - **Kanban (`kanban`):** Spalten *Nicht gestartet*, *In Arbeit*, *Blockiert*, *Abgeschlossen* mit Drag & Drop, Status-Dropdowns, konsistentem Fortschritts-Reset und direktem Sprung in den Aufgabendialog per Klick auf den Kartentitel.
-  - **Aufgaben (`tasks`):** Tabellarische/strukturierte Aufgabenliste mit Suche, Kategoriefilter, Statuswechsel, Fortschritt, Vorgänger-/Nachfolger-Überblick und direktem Aufgabendialog (`openTask()`).
-  - **Analytics & Budget (`analytics`):** EVM-Kennzahlen (PV, EV, AC, CPI, SPI, EAC), DCMA-14-Bewertung, PERT-3-Punkt-Auswertung, Budgetvergleich sowie **Monte-Carlo-Risikosimulation** (5.000 Durchläufe inkl. Histogramm-Termintreue gegen `meta.end`).
-  - **Notizen (`notes`):** Projektnotizen und Entscheidungen mit Aufgabenreferenzen.
-- **Workspace-Werkzeuge:** Split-JSON-Editor (mit `Nur Lesen`- und ID-/Revisionsschutz), Undo/Redo-Verlauf, 7 Themes (`swiss-light`, `swiss-dark` u. a.), URL-Synchronisation (`?plan=...&view=...&theme=...`), Import/Export für **Jantt JSON**, **CSV**, **Microsoft Project `.xml`** und **Primavera P6 `.xer`** über `@jantt/interop`.
-- **5 enthaltene Demo-Pläne:**
-  - **Anden-Seilbahn (`anden-seilbahn`):** 1-Jahres-Großprojekt einer Lastenseilbahn in den Anden (36 Arbeitspakete über Engineering, Einkauf, Fertigung, Hochgebirgs-Tiefbau, Seilzug, Inbetriebnahme & Abnahme, 57 Abhängigkeiten, €1,8 Mio Budget) — Direktlink: `http://localhost:4200/?plan=anden-seilbahn&view=gantt&theme=swiss-light`
-  - **Roadmap & Budget (`roadmap-budget`):** 9 Arbeitspakete mit Kosten- und Meilensteinverfolgung
-  - **Pilotplan (`pilot-2027`):** 8 Arbeitspakete aus `agenten/Projektplan-Jantt-Angular.json` (Frist `2027-02-19`)
-  - **Montageplan (`linie-04`):** 3 Arbeitspakete (`A`, `B`, `C`) für schnelle Terminketten-Tests
-  - **Sonderplan (`sonderplan-readonly`):** Beispiel mit erweiterten Merkmalen (`lagDays`/`SS`/Kalender), der automatisch im begründeten Lesemodus öffnet
+## Getting started
 
----
-
-## Voraussetzungen
-
-- Node.js `>=22.12.0` (getestet mit `v26.15.0`)
-- npm `11.x`
-- Für Browser-Abnahmetests (`npm run test:e2e`):
-  ```sh
-  npx playwright install chromium
-  ```
-
-## Projektstruktur
-
-- `projects/ngx-jantt/` — Installierbare Angular-Bibliothek (`NgxJanttComponent`, Sub-Entrypoint `ngx-jantt/rules`, Adapter, Terminregeln, gekapselte Styles, `LICENSE`, `THIRD_PARTY_NOTICES.md`)
-- `src/` — Demo-Anwendung (`src/app/`, `src/demo/`), 5 Workspace-Ansichten & Interop (`src/workspace/`), lokaler simulierter Testspeicher (`src/persistence/`), Zustandssteuerung (`src/state/`), Legacy-Brücke (`src/jantt.component.ts`) und Kompatibilitäts-Weiterleitung (`src/plan.ts`)
-- `agenten/` — Pilotplan (`Projektplan-Jantt-Angular.json`) und die 8 Terminfolge-Prüfungen (`terminfolge.test.mjs`)
-- `tests/` — 5 Bestandstests (`baseline.test.mjs`) und Node-Modulprüfungen (`adapter`, `rules`, `persistence`, `state`)
-- `e2e/` — Playwright-Browserabnahme für die unabhängige Consumer-App (`consumer.spec.ts`, 11 Tests) und die Demo (`demo.spec.ts`, 6 Tests)
-- `docs/` — Architekturvertrag (`vertrag.md`), Speichervertrag (`speichervertrag.md`), Abnahmebericht (`abnahme.md`) und Freigabebericht (`freigabe.md`)
-- `artifacts/` — Lokales Build-/Pack-Ziel für `ngx-jantt-0.1.0.tgz` und `.sha256` (in `.gitignore` ausgeschlossen; wird über `npm run pack:lib` erzeugt)
-
-## Entwicklung & Demo starten
+Requires Node.js as pinned in the root `package.json`.
 
 ```sh
+# in the repository root, once and after every change to the core
+npm ci
+npm run build -w @jantt/core -w @jantt/interop
+
+cd angular-jantt
 npm ci
 npm run build:lib
-npm start
+npm start          # http://localhost:4200/?plan=anden-seilbahn
 ```
 
-Öffne anschließend `http://localhost:4200/?plan=anden-seilbahn&view=gantt&theme=swiss-light`.
+URL parameters: `plan` (`linie-04`, `projektplan-jantt-angular`, `enterprise-roadmap`, `anden-seilbahn`, `plan-mit-sonderregeln`), `view` (`gantt`, `canvas`, `kanban`, `tasks`, `analytics`, `notes`), `theme`, `density` and `lang`. The demo stores plans in `localStorage`; there is no backend.
 
-## Vollständige Prüf- und Paketierkette
+## Loading an external design system
+
+The components are styled with `--ds-*` design tokens. [`src/styles/tokens.css`](./src/styles/tokens.css) holds neutral defaults and lists every token in use. A design system that defines tokens with the same names replaces them without changes to this repository:
+
+1. Link the design system folder to `external-theme` (ignored by git). It has to contain `tokens/primitive.css` and `tokens/semantic.css`.
+
+   ```sh
+   ln -s /path/to/design-system external-theme            # macOS, Linux
+   cmd /c mklink /J external-theme C:\path\to\design-system   # Windows
+   ```
+
+2. Run `npm run start:external-theme`, or build with `npx ng build angular-jantt --configuration production,external-theme`.
+
+Light and dark mode follow `<html data-theme="light|dark">`, density follows `<html data-density="compact|standard|comfortable">`. The seven `@jantt/core` themes stay available in the theme menu.
+
+## Languages
+
+The demo starts in the stored language, else in the browser's, else in English. German is bundled, English is loaded on demand. Texts live in `src/i18n/messages/`; a unit test checks that both languages have the same keys and placeholders.
+
+A key can have plural variants, named after the [`Intl.PluralRules`](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules) category of the `count` parameter:
+
+```ts
+daysCount: '{count} days',
+daysCount_one: '{count} day',
+```
+
+Numbers, currencies and dates are formatted with `Intl`. The chart itself uses the language packs of `@jantt/core`.
+
+## Checks
 
 ```sh
-npm test                                # 5 Bestandstests (baseline.test.mjs)
-npm run test:unit                       # 23 Node-Unit-Tests + 14 Vitest-Specs
-node --test agenten/terminfolge.test.mjs # 8 Terminfolge-Prüfungen (6x30er-Ketten + Grenzen)
-npm run build:lib                       # Produktionsbuild APF/FESM2022 in dist/ngx-jantt
-npm run build:demo                      # Produktionsbuild der Workspace-Demo
-npm run pack:lib                        # Erzeugt artifacts/ngx-jantt-0.1.0.tgz + .sha256
-npm run test:consumer                   # Installiert .tgz in frischer Consumer-App + Node-Rules-Check
-npm run test:e2e                        # 17 Playwright-Browsertests (Consumer + Demo)
+npm test                 # Node tests: adapter, rules, persistence, state
+npm run test:unit        # Angular unit tests of the library and the demo
+npm run build            # library and demo
+npm run pack:lib         # artifacts/ngx-jantt-0.1.0.tgz
+npm run test:consumer    # installs the archive in a fresh Angular app and builds it
+npx playwright install chromium
+npm run test:e2e         # browser tests against the consumer app and the demo
 ```
-
-## Einbau der Bibliothek in eine eigene Angular-Anwendung
-
-1. Archiv erzeugen bzw. aus `artifacts/` installieren (ohne `npm link`, ohne zusätzliche CSS-Kopien):
-   ```sh
-   npm install /absoluter/pfad/zu/artifacts/ngx-jantt-0.1.0.tgz
-   ```
-2. Standalone-Komponente einbinden:
-   ```typescript
-   import { Component, signal } from '@angular/core';
-   import { NgxJanttComponent, type ProjectPlan } from 'ngx-jantt';
-
-   @Component({
-     selector: 'app-projekt',
-     standalone: true,
-     imports: [NgxJanttComponent],
-     template: `<ngx-jantt [(plan)]="plan" [theme]="'swiss-light'" />`
-   })
-   export class ProjektComponent {
-     readonly plan = signal<ProjectPlan>({
-       id: 'linie-04',
-       revision: 1,
-       meta: { title: 'Inbetriebnahme', end: '2027-01-29' },
-       tasks: [
-         { id: 'A', title: 'Montage', start: '2027-01-10', end: '2027-01-13', category: 'bau', color: '#13796C' },
-         { id: 'B', title: 'Probelauf', start: '2027-01-14', end: '2027-01-16', category: 'test', color: '#365DC3' }
-       ],
-       links: [{ id: 'L1', source: 'A', target: 'B', type: 'FS', lagDays: 0 }]
-     });
-   }
-   ```
-
-## Öffentliche Schnittstelle & Rückfall auf Lesezugriff
-
-- **Komponente (`NgxJanttComponent`):** `[plan]` / `[(plan)]`, `[readOnly]`, `[saving]`, `[useBuiltInDialog]`, `[canEditLocks]` (Standard `false`), `[theme]` (Standard `'swiss-light'`), `[autoCascade]` (Standard `true`), `[rule]`, `(planChange)`, `(taskSelected)`, `(failed)` sowie `openTask(taskId: string)`.
-- **Sub-Entrypoint für Backend/Node/Worker:** `import { checkProject, toJantt, fromJantt } from 'ngx-jantt/rules'` (vollständig ohne `@angular/*`-Abhängigkeit).
-- **Peer-/Runtime-Abhängigkeiten:** `@angular/core ^22.3.0`, `@jantt/core 1.1.0` (MIT-Lizenz, transitive Abhängigkeit `fflate` unter MIT).
-- **Styles & Themes:** `@jantt/core/theme.css` wird über `ViewEncapsulation.None` direkt mitgeliefert; `[theme]` setzt die `--jantt-*`-Variablen am inneren Diagramm und am `<ngx-jantt>`-Host-Element (Header, Badges, Dialog). Da `@jantt/core` auch `:root` nutzt, sind Styles nicht per Shadow DOM isoliert.
-- **Rückfall auf reinen Lesezugriff:** `[readOnly]="true"` auf `<ngx-jantt>` sperrt alle Schreibvorgänge; Aufgabendetails bleiben lesbar. Pläne mit `SS`/`FF`/`SF`, `lagDays !== 0`, `defaultGapDays !== 1` oder Arbeitszeitkalendern öffnen automatisch im Lesemodus.
-- **Herkunft der Ausgangstests:** Da kein externes Startpaket `angular-jantt` vorlag, wurden die 5 Bestandstests (`tests/baseline.test.mjs`) und 8 Terminfolge-Prüfungen (`agenten/terminfolge.test.mjs`) anhand der Spezifikation neu erstellt.

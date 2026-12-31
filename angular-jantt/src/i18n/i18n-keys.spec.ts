@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { I18nService, provideI18n } from './i18n.service';
+import { readLocale, readRegion } from './locale';
 import { de } from './messages/de';
 import { deWorkspace } from './messages/de-workspace';
 import { en } from './messages/en';
@@ -20,7 +21,7 @@ function lookupPath(dict: unknown, dottedKey: string): string | undefined {
   return typeof node === 'string' ? node : undefined;
 }
 
-describe('Pilanda-style i18n (de / en parity & I18nService)', () => {
+describe('i18n (de / en parity & I18nService)', () => {
   it('hat identische Schlüssel in de und en ohne leere Texte', () => {
     registerDeAreas(deWorkspace);
     const deKeys = keysOf(fullDe).sort();
@@ -53,8 +54,28 @@ describe('Pilanda-style i18n (de / en parity & I18nService)', () => {
     expect(translate('en', 'views.tasks' as MessageKey)).toBe('Tasks');
   });
 
-  it('wechselt Sprache und Region live und aktualisiert <html lang> und Intl-Locales', async () => {
+  it('wählt die Mehrzahlform nach count', () => {
+    registerDeAreas(deWorkspace);
+    registerDictionary('en', en);
+    const days = (locale: 'de' | 'en', count: number) =>
+      translate(locale, 'analytics.daysCount' as MessageKey, { count });
+    expect([days('de', 0), days('de', 1), days('de', 2)]).toEqual(['0 Tage', '1 Tag', '2 Tage']);
+    expect([days('en', 0), days('en', 1), days('en', 2)]).toEqual(['0 days', '1 day', '2 days']);
+    expect(translate('en', 'views.tasks' as MessageKey, { count: 1 })).toBe('Tasks');
+  });
+
+  it('startet in der gespeicherten Sprache, sonst in der des Browsers, sonst auf Englisch', () => {
     localStorage.clear();
+    expect(readLocale(localStorage, ['fr-FR', 'de-DE', 'en'])).toBe('de');
+    expect(readRegion(localStorage, ['fr-FR', 'de-DE', 'en'])).toBe('DE');
+    expect(readLocale(localStorage, ['fr-FR'])).toBe('en');
+    localStorage.setItem('jantt.locale', 'de');
+    expect(readLocale(localStorage, ['en-US'])).toBe('de');
+  });
+
+  it('wechselt Sprache und Region live und aktualisiert <html lang> und Intl-Locales', async () => {
+    localStorage.setItem('jantt.locale', 'de');
+    localStorage.setItem('jantt.region', 'AT');
     await TestBed.configureTestingModule({
       providers: [provideI18n()]
     }).compileComponents();
@@ -69,11 +90,13 @@ describe('Pilanda-style i18n (de / en parity & I18nService)', () => {
     expect(i18n.dateLocale()).toBe('de-AT');
     expect(i18n.intlLocale()).toBe('de-DE');
     expect(i18n.t('views.tasks')).toBe('Aufgaben');
+    expect(i18n.formatDate('2027-01-05 09:30')).toBe('05.01.2027 09:30');
 
     await i18n.setLanguageChoice('en');
     expect(i18n.locale()).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     expect(i18n.dateLocale()).toBe('en-US');
+    expect(i18n.formatDate('2027-01-05')).toBe('Jan 5, 2027');
     expect(i18n.t('views.tasks')).toBe('Tasks');
 
     await i18n.setLanguageChoice('de-DE');

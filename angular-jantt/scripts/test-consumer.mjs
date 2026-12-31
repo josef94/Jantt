@@ -13,7 +13,7 @@ if (!fs.existsSync(artifactsDir)) {
   process.exit(1);
 }
 
-const tgzFiles = fs.readdirSync(artifactsDir).filter((f) => f.endsWith('.tgz'));
+const tgzFiles = fs.readdirSync(artifactsDir).filter((f) => f.startsWith('ngx-jantt-') && f.endsWith('.tgz'));
 if (tgzFiles.length === 0) {
   console.error('Kein .tgz-Archiv in artifacts/ gefunden.');
   process.exit(1);
@@ -62,6 +62,12 @@ function runNpx(args, cwd) {
   }
   return execFileSync('npx', args, opts);
 }
+
+// The workspace's core, because the published 1.1.0 has no language packs yet.
+const [corePack] = JSON.parse(
+  runNpm(['pack', path.join(rootDir, '..', 'packages', 'core'), '--pack-destination', artifactsDir, '--json'], rootDir)
+);
+const coreTgzPath = path.join(artifactsDir, corePack.filename);
 
 // 1. Scaffold fresh Angular standalone app outside the repository
 runNpx(
@@ -113,7 +119,7 @@ console.log('Installiere Consumer-Abhängigkeiten...');
 runNpm(['install'], consumerRoot);
 
 console.log(`Installiere Archiv: ${tgzPath}`);
-runNpm(['install', tgzPath], consumerRoot);
+runNpm(['install', coreTgzPath, tgzPath], consumerRoot);
 
 const npmLsOutput = runNpm(['ls', '@angular/core', '@jantt/core', 'ngx-jantt'], consumerRoot);
 console.log('=== npm ls ===\n' + npmLsOutput);
@@ -127,7 +133,7 @@ fs.writeFileSync(
   JSON.stringify({ name: 'rules-only-probe', private: true, type: 'module' }, null, 2),
   'utf8'
 );
-runNpm(['install', '--omit=peer', tgzPath], rulesRoot);
+runNpm(['install', '--omit=peer', coreTgzPath, tgzPath], rulesRoot);
 if (fs.existsSync(path.join(rulesRoot, 'node_modules', '@angular'))) {
   throw new Error('Unerwartetes @angular/* in isolierter ngx-jantt/rules-Installation gefunden.');
 }
@@ -147,6 +153,7 @@ const consumerAppTs = `import { Component, computed, signal } from '@angular/cor
 import {
   NgxJanttComponent,
   checkProject,
+  provideJanttLocale,
   resolveProjectSchedule,
   type JanttFailureEvent,
   type PlanRule,
@@ -264,6 +271,7 @@ function makeLargePlan(taskCount = 500, linkCount = 750): ProjectPlan {
   selector: 'app-root',
   standalone: true,
   imports: [NgxJanttComponent],
+  providers: [provideJanttLocale('de')],
   template: \`
     <main style="max-width: 1240px; margin: 0 auto; padding: 16px; font-family: sans-serif;">
       <h1>Unabhängige Consumer-App (ngx-jantt aus .tgz)</h1>

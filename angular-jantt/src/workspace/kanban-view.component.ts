@@ -3,10 +3,10 @@ import '../i18n/register-de-workspace';
 import { calculateCriticalPath } from '@jantt/core';
 import { toJantt, type ProjectPlan, type ProjectTask } from 'ngx-jantt';
 import { I18nService } from '../i18n/i18n.service';
+import { IsoDatePipe } from '../i18n/iso-date.pipe';
 import { TranslatePipe } from '../i18n/t.pipe';
 import type { MessageKey } from '../i18n/translate';
 import {
-  CORE_WORKFLOW_STATUSES,
   WORKFLOW_STATUS_DEFS,
   applyStatusToTask,
   getInitials,
@@ -18,6 +18,7 @@ import {
   normalizeWorkflowStatus,
   type TaskWorkflowStatus
 } from './board-statuses';
+import { AutofocusDirective } from './autofocus.directive';
 import { WorkspaceFilterService } from './workspace-filter.service';
 
 type SortField = 'priority' | 'start' | 'end' | 'wbs' | 'assignee' | 'progress' | 'title';
@@ -39,7 +40,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
 @Component({
   selector: 'app-kanban-view',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [AutofocusDirective, IsoDatePipe, TranslatePipe],
   encapsulation: ViewEncapsulation.None,
   styleUrls: ['./styles/kanban-view.css', './styles/kanban-card.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,14 +64,21 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
               <button
                 type="button"
                 class="kb-sort-dir-btn"
+                [attr.aria-label]="('kanban.sortDirTitle' | t) + ': ' + (rule.dir === 'asc' ? 'ASC' : 'DESC')"
                 [title]="'kanban.sortDirTitle' | t"
                 (click)="toggleSortDir(i)"
               >
-                {{ rule.dir === 'asc' ? '↑' : '↓' }}
+                <span aria-hidden="true">{{ rule.dir === 'asc' ? '↑' : '↓' }}</span>
               </button>
               @if (sortRules().length > 1) {
-                <button type="button" class="kb-sort-del-btn" [title]="'kanban.sortRemoveTitle' | t" (click)="removeSortRule(i)">
-                  ×
+                <button
+                  type="button"
+                  class="kb-sort-del-btn"
+                  [attr.aria-label]="'kanban.sortRemoveTitle' | t"
+                  [title]="'kanban.sortRemoveTitle' | t"
+                  (click)="removeSortRule(i)"
+                >
+                  <span aria-hidden="true">×</span>
                 </button>
               }
             </div>
@@ -127,7 +135,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
             (dragleave)="onDragLeave($event, col.id)"
             (drop)="onDrop($event, col.id)"
           >
-            <header class="kb-col-head">
+            <div class="kb-col-head">
               <div class="kb-col-title-wrap">
                 <span class="ws-dot" [style.background]="col.accent"></span>
                 <span class="kb-col-title">{{ colKeys.shortKey | t }}</span>
@@ -137,6 +145,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                   type="button"
                   class="kb-wip-btn"
                   [class.is-over]="isOverWip"
+                  [disabled]="readOnly()"
                   [title]="wipLimit > 0 ? ('kanban.wipEdit' | t : { limit: wipLimit }) : ('kanban.wipSet' | t)"
                   (click)="editWipLimit(col.id, wipLimit)"
                 >
@@ -146,15 +155,16 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                   <button
                     type="button"
                     class="kb-quick-add-btn"
+                    [attr.aria-label]="('kanban.addInColTitle' | t) + ': ' + (colKeys.labelKey | t)"
                     [title]="'kanban.addInColTitle' | t"
                     [attr.data-testid]="'kanban-add-' + col.id"
                     (click)="quickAdd.emit(col.id)"
                   >
-                    +
+                    <span aria-hidden="true">+</span>
                   </button>
                 }
               </div>
-            </header>
+            </div>
 
             <div class="kb-cards">
               @if (dragOverStatus() === col.id) {
@@ -194,11 +204,12 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                       <button
                         type="button"
                         class="kb-open-btn"
+                        [attr.aria-label]="('kanban.openDetailsTitle' | t) + ': ' + task.title"
                         [title]="'kanban.openDetailsTitle' | t"
                         [attr.data-testid]="'kanban-open-' + task.id"
                         (click)="taskSelect.emit(task.id)"
                       >
-                        ›
+                        <span aria-hidden="true">›</span>
                       </button>
                     </div>
                   </div>
@@ -210,6 +221,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                       <input
                         type="text"
                         class="kb-inline-title-input"
+                        [attr.aria-label]="'kanban.renameTitle' | t"
                         [value]="inlineTitleDraft()"
                         (input)="inlineTitleDraft.set($any($event.target).value)"
                         (keydown.enter)="commitInlineTitle(task)"
@@ -231,7 +243,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
 
                   <!-- Meta Row: Dates & Assignee Avatar -->
                   <div class="kb-card-meta">
-                    <span class="kb-dates">{{ task.start }} → {{ task.end }}</span>
+                    <span class="kb-dates">{{ task.start | isoDate }} → {{ task.end | isoDate }}</span>
                     @if (task['assignee']) {
                       <span class="kb-assignee" [title]="String(task['assignee'])">
                         <span class="kb-avatar" [style.background]="catColor">{{ getInitials(task['assignee']) }}</span>
@@ -267,12 +279,13 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                   <!-- Footer Status Select -->
                   <div class="kb-card-footer">
                     <select
-                      class="kb-status-select"
+                      class="ws-select-sm kb-status-select"
                       [id]="'kanban-status-' + task.id"
+                      [attr.aria-label]="task.title"
                       [disabled]="readOnly()"
                       [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
-                      (change)="changeStatus(task, $any($event.target).value)"
+                      (change)="changeStatus(task, $any($event.target).value); $any($event.target).value = statusDef.id"
                     >
                       @for (opt of WORKFLOW_STATUS_DEFS; track opt.id) {
                         <option [value]="opt.id" [selected]="statusDef.id === opt.id">
@@ -338,9 +351,11 @@ export class KanbanViewComponent {
     this.filterService.evaluateTasks(this.plan(), this.criticalIds())
   );
 
-  protected readonly columns = computed(() =>
-    this.showAllWorkflowCols() ? WORKFLOW_STATUS_DEFS : CORE_WORKFLOW_STATUSES
-  );
+  /** The short board still shows other columns that hold tasks, so no task disappears. */
+  protected readonly columns = computed(() => {
+    const used = new Set(this.plan().tasks.map((t) => normalizeWorkflowStatus(t['status'])));
+    return WORKFLOW_STATUS_DEFS.filter((s) => s.core || this.showAllWorkflowCols() || used.has(s.id));
+  });
 
   protected readonly wipLimits = computed<Record<string, number>>(() => {
     const raw = (this.plan().meta as Record<string, unknown>)['kanbanWipLimits'];
@@ -370,13 +385,13 @@ export class KanbanViewComponent {
       case 'end':
         return a.end.localeCompare(b.end);
       case 'wbs':
-        return String(a['wbs'] ?? a.id).localeCompare(String(b['wbs'] ?? b.id), 'de', { numeric: true });
+        return String(a['wbs'] ?? a.id).localeCompare(String(b['wbs'] ?? b.id), this.i18n.locale(), { numeric: true });
       case 'assignee':
-        return String(a['assignee'] ?? '').localeCompare(String(b['assignee'] ?? ''), 'de');
+        return String(a['assignee'] ?? '').localeCompare(String(b['assignee'] ?? ''), this.i18n.locale());
       case 'progress':
         return Number(a['progress'] ?? 0) - Number(b['progress'] ?? 0);
       case 'title':
-        return a.title.localeCompare(b.title, 'de');
+        return a.title.localeCompare(b.title, this.i18n.locale());
     }
   }
 
@@ -413,11 +428,13 @@ export class KanbanViewComponent {
   editWipLimit(colId: TaskWorkflowStatus, current: number): void {
     if (this.readOnly() || typeof window === 'undefined') return;
     const inputVal = window.prompt(
-      this.i18n.t('kanban.wipPrompt', { col: colId }),
+      this.i18n.t('kanban.wipPrompt', { col: this.i18n.t(getStatusMessageKeys(colId).labelKey) }),
       String(current)
     );
     if (inputVal === null) return;
-    const parsed = Math.max(0, Math.min(99, Math.round(Number(inputVal) || 0)));
+    const trimmed = inputVal.trim();
+    if (!/^\d+$/.test(trimmed)) return;
+    const parsed = Math.max(0, Math.min(99, Number.parseInt(trimmed, 10)));
     const draft = structuredClone(this.plan());
     const meta = draft.meta as Record<string, unknown>;
     const limits = { ...((meta['kanbanWipLimits'] as Record<string, number>) ?? {}) };

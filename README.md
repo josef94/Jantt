@@ -42,14 +42,15 @@
 
 ## Angular Edition (`ngx-jantt` & Workspace)
 
-This fork extends upstream [AhmadHassan-BTed/Jantt](https://github.com/AhmadHassan-BTed/Jantt) (without modifying `@jantt/core` `1.1.0` or existing upstream packages) with an installable **Angular 22 library (`ngx-jantt`)** and a full **Angular Workspace demo** under [`angular-jantt/`](./angular-jantt/):
+This fork extends upstream [AhmadHassan-BTed/Jantt](https://github.com/AhmadHassan-BTed/Jantt) (existing `@jantt/core` code stays unchanged; it only gains a German language pack) with an installable **Angular 22 library (`ngx-jantt`)** and a full **Angular Workspace demo** under [`angular-jantt/`](./angular-jantt/):
 
 - **Live Angular Demo (GitHub Pages):** [https://josef94.github.io/Jantt/?plan=anden-seilbahn&view=gantt&theme=swiss-light](https://josef94.github.io/Jantt/?plan=anden-seilbahn&view=gantt&theme=swiss-light)
-- **Standalone Angular Library (`ngx-jantt`):** Packaged in Angular Package Format (APF / FESM2022, peer dependency `@angular/core ^22.3.0`, runtime dependency `@jantt/core 1.1.0`). Ships bundled styles, dynamic `[theme]` support (`swiss-light`, `swiss-dark`, etc.), two-way `[(plan)]` binding, programmatic `openTask(taskId)`, built-in right-hand slide-over task drawer (or `[useBuiltInDialog]="false"`), `[canEditLocks]`, automatic read-only fallback for unsupported features (`SS`/`FF`/`SF`, non-zero lag, working calendars), and deterministic topological schedule cascade rules.
+- **Standalone Angular Library (`ngx-jantt`):** Packaged in Angular Package Format (APF / FESM2022, peer dependency `@angular/core ^22.3.0`, runtime dependency `@jantt/core ^1.1.0`). Ships bundled styles, dynamic `[theme]` support (`swiss-light`, `swiss-dark`, etc.), two-way `[(plan)]` binding, programmatic `openTask(taskId)`, built-in right-hand slide-over task drawer (or `[useBuiltInDialog]="false"`), `[canEditLocks]`, automatic read-only fallback for unsupported features (`SS`/`FF`/`SF`, non-zero lag, working calendars), and deterministic topological schedule cascade rules.
 - **Angular-Free Rules Entrypoint (`ngx-jantt/rules`):** Import `checkProject`, `toJantt`, `fromJantt`, `resolveProjectSchedule`, `inspectPlanSupport`, and contract types in plain Node.js, backends, or workers with zero `@angular/*` imports.
 - **Swiss-Modern Angular Workspace ([`angular-jantt/`](./angular-jantt/)):** 6 synchronized views (**Timeline**, **60 FPS Canvas + Radar Minimap**, **Kanban** with 4/11 workflow columns & multi-sort, **Aufgaben** Checklist/Cards + Resource Leveling, **Health & PM** Essential/Advanced EVM S-Curve/DCMA/Monte Carlo, and **Notizen** 2-pane Markdown + mentions), Split JSON Editor, Undo/Redo, 7 themes, Command Palette (`Ctrl+K`), `?plan=&view=&theme=` URL sync, MS Project `.xml` / Primavera P6 `.xer` / CSV / JSON import & export, and 5 demo plans including the 1-year **Lastenseilbahn in den Anden** showcase (`anden-seilbahn`, 36 tasks, 57 links).
 
 ```bash
+npm ci && npm run build -w @jantt/core -w @jantt/interop   # linked packages, once
 cd angular-jantt
 npm ci
 npm run build:lib
@@ -891,10 +892,10 @@ npm run dev
 # --- Angular 22 library (ngx-jantt) & Angular Workspace ---
 cd angular-jantt
 npm ci
+npm run build
 npm test
 npm run test:unit
 node --test agenten/terminfolge.test.mjs
-npm run build
 npm run pack:lib
 npm run test:consumer
 npm run test:e2e

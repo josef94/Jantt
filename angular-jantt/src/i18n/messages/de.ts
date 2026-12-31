@@ -6,7 +6,8 @@ export const de = {
     cancel: 'Abbrechen',
     close: 'Schließen',
     delete: 'Löschen',
-    reset: 'Reset',
+    reset: 'Zurücksetzen',
+    ctrl: 'Strg',
     apply: 'Übernehmen',
     copy: 'Kopieren',
     copied: 'Kopiert',
@@ -46,9 +47,9 @@ export const de = {
     commandPaletteTitle: 'Befehlspalette öffnen (Strg+K)',
     themeLabel: 'Theme',
     themeTitle: 'Theme wechseln',
-    themeGroupPilanda: 'Pilanda Design System',
-    themePilandaLight: 'Pilanda Hell',
-    themePilandaDark: 'Pilanda Dunkel',
+    themeGroupTokens: 'Design-Tokens',
+    themeLight: 'Hell',
+    themeDark: 'Dunkel',
     themeGroupDark: 'Weitere Dark Themes',
     themeGroupLight: 'Weitere Light Themes',
     densityLabel: 'Dichte',
@@ -96,6 +97,7 @@ export const de = {
   toolbar: {
     addTask: '+ Aufgabe',
     searchPlaceholder: '{count} Aufgaben suchen…',
+    searchPlaceholder_one: '{count} Aufgabe suchen…',
     focusAria: 'Zeitfokus',
     focusAll: 'Alle',
     focusToday: 'Heute',
@@ -117,7 +119,8 @@ export const de = {
     flagLocked: 'Gesperrt',
     flagOverdue: 'Überfällig',
     assignee: 'Verantwortlich',
-    conflictCount: '{count} Regelkonflikt(e)',
+    conflictCount: '{count} Regelkonflikte',
+    conflictCount_one: '{count} Regelkonflikt',
     excludeCategories: 'Kategorien ausschließen',
     excludePriorities: 'Priorität ausschließen',
     withoutPrefix: 'Ohne {label}'
@@ -132,9 +135,13 @@ export const de = {
     timeoutVerify: 'Speicherstand prüfen (ohne Doppelspeicherung)',
     exportCreated: 'Export erstellt: {filename}',
     importSuccess: 'Importiert aus „{filename}“ ({count} Aufgaben).',
+    importSuccess_one: 'Importiert aus „{filename}“ ({count} Aufgabe).',
     importFailed: 'Import fehlgeschlagen: {error}',
     sharedSnapshotNotice:
-      'Geteilter URL-Schnappschuss (#data=) im Lesemodus angezeigt – lokaler Speicher bleibt unverändert.'
+      'Geteilter URL-Schnappschuss (#data=) im Lesemodus angezeigt – lokaler Speicher bleibt unverändert.',
+    sharedSnapshotInvalid:
+      'Geteilter URL-Schnappschuss (#data=) konnte nicht gelesen werden und wurde ignoriert.',
+    exportFailed: 'Export fehlgeschlagen: {error}'
   },
   placeholders: {
     json: 'JSON-Editor wird geladen…',
@@ -233,8 +240,8 @@ export const de = {
     cmdJson: 'JSON-Editor umschalten',
     cmdShare: 'Plan teilen / #data-Link',
     cmdShortcuts: 'Tastenkombinationen anzeigen',
-    cmdThemePilandaLight: 'Theme: Pilanda Hell',
-    cmdThemePilandaDark: 'Theme: Pilanda Dunkel',
+    cmdThemeLight: 'Theme: Hell',
+    cmdThemeDark: 'Theme: Dunkel',
     cmdThemeSwissLight: 'Theme: Swiss Light',
     cmdThemeSwissDark: 'Theme: Swiss Noir (Dark)',
     cmdDensityCompact: 'Dichte: Kompakt',

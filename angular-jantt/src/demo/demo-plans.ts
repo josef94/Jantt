@@ -61,7 +61,7 @@ export function createMontageDemoPlan(): ProjectPlan {
 }
 
 /**
- * Second demo plan derived directly from `agenten/Projektplan-Jantt-Angular.json`
+ * Second demo plan with eight work packages
  * (8 work packages AP1–AP8, project end 2027-02-19, `fields.aufwandPT`).
  */
 export function createProjektplanDemoPlan(): ProjectPlan {

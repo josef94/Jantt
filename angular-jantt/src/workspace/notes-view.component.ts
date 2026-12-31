@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, ViewEncapsulation, computed, effect, inject, input, output, signal } from '@angular/core';
 import '../i18n/register-de-workspace';
+import { getTodayISODate } from '@jantt/core';
 import type { ProjectPlan } from 'ngx-jantt';
 import { I18nService } from '../i18n/i18n.service';
+import { IsoDatePipe } from '../i18n/iso-date.pipe';
 import { TranslatePipe } from '../i18n/t.pipe';
 
 export interface ProjectNote {
@@ -45,13 +47,36 @@ function renderSafeMarkdown(raw: string): string {
     if (!out.trim()) return '<br />';
     return `<p>${out}</p>`;
   });
-  return htmlLines.join('\n');
+  const grouped: string[] = [];
+  let inList = false;
+  for (const h of htmlLines) {
+    if (h.startsWith('<li>')) {
+      if (!inList) {
+        grouped.push('<ul>');
+        inList = true;
+      }
+      grouped.push(h);
+    } else {
+      if (inList) {
+        grouped.push('</ul>');
+        inList = false;
+      }
+      grouped.push(h);
+    }
+  }
+  if (inList) grouped.push('</ul>');
+  return grouped.join('\n');
+}
+
+function localTimestamp(): string {
+  const now = new Date();
+  return `${getTodayISODate(now)} ${now.toTimeString().slice(0, 5)}`;
 }
 
 @Component({
   selector: 'app-notes-view',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [IsoDatePipe, TranslatePipe],
   encapsulation: ViewEncapsulation.None,
   styleUrl: './styles/notes-view.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -79,6 +104,7 @@ function renderSafeMarkdown(raw: string): string {
         <input
           type="search"
           class="ws-search-input"
+          [attr.aria-label]="'notes.searchPlaceholder' | t"
           [placeholder]="'notes.searchPlaceholder' | t"
           [value]="searchQuery()"
           (input)="searchQuery.set($any($event.target).value)"
@@ -122,44 +148,49 @@ function renderSafeMarkdown(raw: string): string {
         <div class="ws-notes-list">
           @for (note of filteredNotes(); track note.id) {
             <div
-              class="ws-note-list-item"
+              class="ws-note-list-item ws-note-item-row"
               [class.is-selected]="selectedNote()?.id === note.id"
               [style.border-left-color]="note.color || '#3B82F6'"
               [attr.data-testid]="'note-item-' + note.id"
-              (click)="selectNote(note.id)"
             >
-              <div class="ws-note-item-top">
-                <strong class="ws-note-item-title">{{ note.title || ('notes.untitled' | t) }}</strong>
-                <div class="ws-note-item-icons">
+              <button
+                type="button"
+                class="ws-note-select-btn"
+                [attr.aria-pressed]="selectedNote()?.id === note.id"
+                (click)="selectNote(note.id)"
+              >
+                <span class="ws-note-item-top">
+                  <strong class="ws-note-item-title">{{ note.title || ('notes.untitled' | t) }}</strong>
                   @if (note.pinned) {
-                    <span [title]="'notes.pinnedTitle' | t">📌</span>
+                    <span [title]="'notes.pinnedTitle' | t" aria-hidden="true">📌</span>
                   }
-                  @if (!readOnly()) {
-                    <button
-                      type="button"
-                      class="ws-icon-danger-btn"
-                      [title]="'notes.deleteNoteTitle' | t"
-                      (click)="$event.stopPropagation(); deleteNote(note.id)"
-                    >
-                      🗑
-                    </button>
-                  }
-                </div>
-              </div>
-              <p class="ws-note-item-preview">{{ (note.content || '').slice(0, 90) || ('notes.emptyPreview' | t) }}</p>
-              @if (note.tags?.length) {
-                <div class="kb-tags-row">
-                  @for (tg of note.tags?.slice(0, 3) ?? []; track tg) {
-                    <span class="kb-tag-pill">#{{ tg }}</span>
-                  }
-                </div>
-              }
-              <div class="ws-note-item-meta">
-                <span>{{ note.updatedAt }}</span>
-                @if (note.taskIds?.length) {
-                  <span>{{ 'notes.tasksCountShort' | t : { count: note.taskIds?.length ?? 0 } }}</span>
+                </span>
+                <span class="ws-note-item-preview">{{ (note.content || '').slice(0, 90) || ('notes.emptyPreview' | t) }}</span>
+                @if (note.tags?.length) {
+                  <span class="kb-tags-row">
+                    @for (tg of note.tags?.slice(0, 3) ?? []; track tg) {
+                      <span class="kb-tag-pill">#{{ tg }}</span>
+                    }
+                  </span>
                 }
-              </div>
+                <span class="ws-note-item-meta">
+                  <span>{{ note.updatedAt | isoDate }}</span>
+                  @if (note.taskIds?.length) {
+                    <span>{{ 'notes.tasksCountShort' | t : { count: note.taskIds?.length ?? 0 } }}</span>
+                  }
+                </span>
+              </button>
+              @if (!readOnly()) {
+                <button
+                  type="button"
+                  class="ws-icon-danger-btn"
+                  [attr.aria-label]="('notes.deleteNoteTitle' | t) + ': ' + (note.title || ('notes.untitled' | t))"
+                  [title]="'notes.deleteNoteTitle' | t"
+                  (click)="deleteNote(note.id)"
+                >
+                  <span aria-hidden="true">🗑</span>
+                </button>
+              }
             </div>
           } @empty {
             <p class="ws-muted ws-small">{{ 'notes.emptyList' | t }}</p>
@@ -170,8 +201,14 @@ function renderSafeMarkdown(raw: string): string {
       <!-- Right Master Detail / Markdown Editor -->
       <div class="ws-notes-detail">
         @if (selectedNote(); as active) {
-          <header class="ws-note-toolbar">
-            <span class="ws-badge ws-badge-good" data-testid="notes-save-status">{{ 'notes.savedStatus' | t }}</span>
+          <div class="ws-note-toolbar">
+            @if (readOnly()) {
+              <span class="ws-badge ws-badge-info" data-testid="notes-save-status">{{ 'common.readOnly' | t }}</span>
+            } @else if (hasPendingBodyDraft()) {
+              <span class="ws-badge ws-badge-warn" role="status" data-testid="notes-save-status">{{ 'notes.savingStatus' | t }}</span>
+            } @else {
+              <span class="ws-badge ws-badge-good" role="status" data-testid="notes-save-status">{{ 'notes.savedStatus' | t }}</span>
+            }
             <div class="ws-note-toolbar-actions">
               @if (!readOnly()) {
                 <button type="button" class="ws-btn ws-btn-sm" (click)="insertTimestamp(active)">{{ 'notes.timestampBtn' | t }}</button>
@@ -191,6 +228,7 @@ function renderSafeMarkdown(raw: string): string {
                       class="ws-color-dot-btn"
                       [class.is-active]="(active.color || '#3B82F6') === c"
                       [style.background]="c"
+                      [attr.aria-label]="'notes.colorAria' | t : { color: c }"
                       (click)="setColor(active, c)"
                     ></button>
                   }
@@ -211,12 +249,13 @@ function renderSafeMarkdown(raw: string): string {
                 </button>
               }
             </div>
-          </header>
+          </div>
 
           <div class="ws-note-sheet">
             <input
               type="text"
               class="ws-note-title-input"
+              [attr.aria-label]="'notes.titlePlaceholder' | t"
               [readOnly]="readOnly()"
               [value]="active.title"
               [placeholder]="'notes.titlePlaceholder' | t"
@@ -225,9 +264,9 @@ function renderSafeMarkdown(raw: string): string {
             />
 
             <div class="ws-note-timestamps">
-              <span class="ws-pill ws-small">{{ 'notes.updatedAt' | t : { date: active.updatedAt } }}</span>
+              <span class="ws-pill ws-small">{{ 'notes.updatedAt' | t : { date: (active.updatedAt | isoDate) } }}</span>
               @if (active.createdAt) {
-                <span class="ws-muted ws-small">{{ 'notes.createdAt' | t : { date: active.createdAt } }}</span>
+                <span class="ws-muted ws-small">{{ 'notes.createdAt' | t : { date: (active.createdAt | isoDate) } }}</span>
               }
             </div>
 
@@ -238,7 +277,14 @@ function renderSafeMarkdown(raw: string): string {
                 <span class="kb-tag-pill">
                   #{{ tg }}
                   @if (!readOnly()) {
-                    <button type="button" class="ws-tag-remove" (click)="removeTag(active, tg)">×</button>
+                    <button
+                      type="button"
+                      class="ws-tag-remove"
+                      [attr.aria-label]="('common.delete' | t) + ' #' + tg"
+                      (click)="removeTag(active, tg)"
+                    >
+                      <span aria-hidden="true">×</span>
+                    </button>
                   }
                 </span>
               }
@@ -246,6 +292,7 @@ function renderSafeMarkdown(raw: string): string {
                 <input
                   type="text"
                   class="ws-tag-input"
+                  [attr.aria-label]="'notes.tagPlaceholder' | t"
                   [placeholder]="'notes.tagPlaceholder' | t"
                   [value]="tagDraft()"
                   (input)="tagDraft.set($any($event.target).value)"
@@ -266,6 +313,7 @@ function renderSafeMarkdown(raw: string): string {
                 <textarea
                   rows="12"
                   class="ws-textarea ws-note-body-area"
+                  [attr.aria-label]="'notes.bodyPlaceholder' | t"
                   [readOnly]="readOnly()"
                   [value]="bodyDraft()"
                   [placeholder]="'notes.bodyPlaceholder' | t"
@@ -311,7 +359,14 @@ function renderSafeMarkdown(raw: string): string {
                       {{ tid }} — {{ taskTitle(tid) }}
                     </button>
                     @if (!readOnly()) {
-                      <button type="button" class="ws-tag-remove" (click)="detachTask(active, tid)">×</button>
+                      <button
+                        type="button"
+                        class="ws-tag-remove"
+                        [attr.aria-label]="('common.delete' | t) + ' ' + tid"
+                        (click)="detachTask(active, tid)"
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
                     }
                   </span>
                 } @empty {
@@ -345,6 +400,7 @@ export class NotesViewComponent implements OnDestroy {
   readonly previewMode = signal(false);
   readonly tagDraft = signal('');
   readonly bodyDraft = signal('');
+  readonly hasPendingBodyDraft = signal(false);
   readonly mentionTrigger = signal<{ kind: 'person' | 'task'; query: string } | null>(null);
 
   private lastPlanId = '';
@@ -457,8 +513,22 @@ export class NotesViewComponent implements OnDestroy {
 
   createNote(): void {
     if (this.readOnly()) return;
-    this.flushBodyDraft();
-    const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const now = localTimestamp();
+    const draft = structuredClone(this.plan());
+    const list = Array.isArray(draft['notes']) ? [...(draft['notes'] as ProjectNote[])] : [];
+
+    // Merge any pending body edit for the previously selected note into the SAME emit
+    // so the host store's saving guard never drops the new note.
+    const pendingId = this.pendingBodyNoteId;
+    const pendingText = this.bodyDraft();
+    this.cancelBodyTimer();
+    if (pendingId) {
+      const prevIdx = list.findIndex((n) => n.id === pendingId);
+      if (prevIdx !== -1 && list[prevIdx].content !== pendingText) {
+        list[prevIdx] = { ...list[prevIdx], content: pendingText, updatedAt: now };
+      }
+    }
+
     const newNote: ProjectNote = {
       id: `note-${Date.now()}`,
       title: this.i18n.t('notes.newNoteDefaultTitle'),
@@ -470,8 +540,6 @@ export class NotesViewComponent implements OnDestroy {
       createdAt: now,
       updatedAt: now
     };
-    const draft = structuredClone(this.plan());
-    const list = Array.isArray(draft['notes']) ? [...(draft['notes'] as ProjectNote[])] : [];
     list.unshift(newNote);
     draft['notes'] = list;
     this.selectedId.set(newNote.id);
@@ -500,7 +568,7 @@ export class NotesViewComponent implements OnDestroy {
   }
 
   insertTimestamp(note: ProjectNote): void {
-    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const stamp = localTimestamp();
     const current = this.bodyDraft();
     const next = current ? `${current}\n\n[${stamp}] ` : `[${stamp}] `;
     this.bodyDraft.set(next);
@@ -532,6 +600,7 @@ export class NotesViewComponent implements OnDestroy {
     this.bodyDraft.set(value);
     if (this.readOnly()) return;
     this.pendingBodyNoteId = note.id;
+    this.hasPendingBodyDraft.set(true);
     if (this.bodySaveTimer !== null) clearTimeout(this.bodySaveTimer);
     this.bodySaveTimer = setTimeout(() => {
       this.flushBodyDraft();
@@ -555,6 +624,7 @@ export class NotesViewComponent implements OnDestroy {
       this.bodySaveTimer = null;
     }
     this.pendingBodyNoteId = null;
+    this.hasPendingBodyDraft.set(false);
   }
 
   applyMention(note: ProjectNote, insertion: string): void {
@@ -587,7 +657,7 @@ export class NotesViewComponent implements OnDestroy {
 
   updateActiveNote(note: ProjectNote, patch: Partial<ProjectNote>): void {
     if (this.readOnly()) return;
-    const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const now = localTimestamp();
     const draft = structuredClone(this.plan());
     const list = Array.isArray(draft['notes']) ? [...(draft['notes'] as ProjectNote[])] : [];
     draft['notes'] = list.map((n) => (n.id === note.id ? { ...n, ...patch, updatedAt: now } : n));

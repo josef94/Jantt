@@ -294,7 +294,7 @@ test('A2.11 Bereits verspätete Projekte erlauben Umbenennen anderer Aufgaben un
 test('A2.12 Aufgaben mit Uhrzeit werden als UNSUPPORTED_FEATURE (Lesemodus) erkannt, echte Fehldaten bleiben INVALID_DATE', () => {
   const withTime = montageProject();
   withTime.tasks[0].start = '2027-01-10T08:00';
-  const support = inspectPlanSupport(withTime);
+  const support = inspectPlanSupport(withTime, 'de');
   assert.equal(support.supported, false);
   assert.ok(support.readOnlyReasons.some((r) => r.includes('Uhrzeit')));
 

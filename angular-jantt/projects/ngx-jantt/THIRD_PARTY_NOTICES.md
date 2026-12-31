@@ -2,7 +2,7 @@
 
 `ngx-jantt` includes runtime dependency references to the following third-party open-source packages.
 
-## @jantt/core (1.1.0)
+## @jantt/core
 
 - License: MIT
 - Repository: https://github.com/AhmadHassan-BTed/Jantt

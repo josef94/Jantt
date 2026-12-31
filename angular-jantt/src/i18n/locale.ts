@@ -1,4 +1,4 @@
-/** Supported UI languages. German is the default (Pilanda convention). */
+/** Supported UI languages. German is bundled, English loads on demand. */
 export type Locale = 'de' | 'en';
 export type Region = 'AT' | 'DE';
 export type LanguageChoice = 'de-AT' | 'de-DE' | 'en';
@@ -30,12 +30,13 @@ export const LANGUAGE_CHOICES: readonly {
   { value: 'en', locale: 'en', label: 'English' }
 ];
 
-export function parseLocale(value: unknown): Locale {
-  return LOCALES.includes(value as Locale) ? (value as Locale) : DEFAULT_LOCALE;
-}
-
-export function parseRegion(value: unknown): Region {
-  return REGIONS.includes(value as Region) ? (value as Region) : DEFAULT_REGION;
+/** The first supported browser language, used until the visitor picks one. English if none is supported. */
+export function preferredLanguage(languages: readonly string[]): { locale: Locale; region?: Region } {
+  for (const language of languages) {
+    const parsed = parseLanguageChoice(language);
+    if (parsed) return parsed;
+  }
+  return { locale: 'en' };
 }
 
 export function parseLanguageChoice(
@@ -49,7 +50,7 @@ export function parseLanguageChoice(
   if (normalized === 'de-de') {
     return { locale: 'de', region: 'DE' };
   }
-  if (normalized === 'de-at' || normalized === 'de') {
+  if (normalized === 'de' || normalized.startsWith('de-')) {
     return { locale: 'de', region: 'AT' };
   }
   return null;
@@ -65,12 +66,14 @@ export function languageTag(locale: Locale, region: Region): string {
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
-export function readLocale(storage: StorageLike | undefined): Locale {
+export function readLocale(storage: StorageLike | undefined, languages: readonly string[]): Locale {
+  let stored: unknown;
   try {
-    return parseLocale(storage?.getItem(LOCALE_STORAGE_KEY));
+    stored = storage?.getItem(LOCALE_STORAGE_KEY);
   } catch {
-    return DEFAULT_LOCALE;
+    // Ignore storage errors (private mode / blocked site data)
   }
+  return LOCALES.find((locale) => locale === stored) ?? preferredLanguage(languages).locale;
 }
 
 export function writeLocale(storage: StorageLike | undefined, locale: Locale): void {
@@ -81,12 +84,14 @@ export function writeLocale(storage: StorageLike | undefined, locale: Locale): v
   }
 }
 
-export function readRegion(storage: StorageLike | undefined): Region {
+export function readRegion(storage: StorageLike | undefined, languages: readonly string[]): Region {
+  let stored: unknown;
   try {
-    return parseRegion(storage?.getItem(REGION_STORAGE_KEY));
+    stored = storage?.getItem(REGION_STORAGE_KEY);
   } catch {
-    return DEFAULT_REGION;
+    // Ignore storage errors
   }
+  return REGIONS.find((region) => region === stored) ?? preferredLanguage(languages).region ?? DEFAULT_REGION;
 }
 
 export function writeRegion(storage: StorageLike | undefined, region: Region): void {

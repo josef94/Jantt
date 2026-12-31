@@ -83,6 +83,21 @@
   /* Typography */
   --ds-font-family-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ds-font-family-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ds-text-heading-page: 700 1.375rem / 1.75rem var(--ds-font-family-sans);
+  --ds-text-heading-section: 700 1rem / 1.375rem var(--ds-font-family-sans);
+  --ds-text-heading-group: 700 0.875rem / 1.25rem var(--ds-font-family-sans);
+  --ds-text-figure: 700 1.375rem / 1.75rem var(--ds-font-family-sans);
+  --ds-text-body: 400 0.875rem / 1.25rem var(--ds-font-family-sans);
+  --ds-text-body-strong: 500 0.875rem / 1.25rem var(--ds-font-family-sans);
+  --ds-text-control: 500 0.8125rem / 1.125rem var(--ds-font-family-sans);
+  --ds-text-small: 400 0.75rem / 1rem var(--ds-font-family-sans);
+  --ds-text-small-strong: 500 0.75rem / 1rem var(--ds-font-family-sans);
+  --ds-text-code: 400 0.8125rem / 1.25rem var(--ds-font-family-mono);
+  --ds-letter-spacing-heading: -0.01em;
+
+  /* Focus */
+  --ds-focus-width: 2px;
+  --ds-focus-offset: 2px;
 
   /* Spacing scale */
   --ds-space-50: 0.125rem;
@@ -138,6 +153,7 @@
   --ds-color-bg-sunken: var(--ds-neutral-25);
   --ds-color-bg-hover: var(--ds-neutral-50);
   --ds-color-bg-pressed: var(--ds-neutral-100);
+  --ds-color-bg-disabled: var(--ds-neutral-50);
   --ds-color-bg-selected: var(--ds-brand-50);
   --ds-color-bg-brand-subtle: var(--ds-brand-50);
   --ds-color-text: var(--ds-neutral-900);
@@ -147,12 +163,15 @@
   --ds-color-text-selected: var(--ds-brand-800);
   --ds-color-border: var(--ds-neutral-200);
   --ds-color-border-control: var(--ds-neutral-500);
+  --ds-color-border-control-hover: var(--ds-neutral-700);
   --ds-color-border-selected: var(--ds-brand-600);
   --ds-color-focus: var(--ds-brand-600);
   --ds-color-brand: var(--ds-brand-600);
   --ds-color-action-primary: var(--ds-brand-700);
   --ds-color-action-primary-hover: var(--ds-brand-800);
+  --ds-color-action-primary-pressed: var(--ds-brand-900);
   --ds-color-text-on-primary: var(--ds-neutral-0);
+  --ds-color-text-on-solid: var(--ds-neutral-0);
   --ds-color-success: var(--ds-green-700);
   --ds-color-success-bg: var(--ds-green-50);
   --ds-color-success-border: var(--ds-green-300);
@@ -161,6 +180,7 @@
   --ds-color-warning-bg: var(--ds-amber-50);
   --ds-color-warning-border: var(--ds-amber-300);
   --ds-color-danger: var(--ds-red-700);
+  --ds-color-danger-solid: var(--ds-red-700);
   --ds-color-danger-bg: var(--ds-red-50);
   --ds-color-danger-border: var(--ds-red-300);
   --ds-color-info: var(--ds-blue-700);
@@ -179,6 +199,7 @@
   --ds-color-bg-sunken: var(--ds-slate-975);
   --ds-color-bg-hover: var(--ds-slate-925);
   --ds-color-bg-pressed: var(--ds-slate-900);
+  --ds-color-bg-disabled: var(--ds-slate-925);
   --ds-color-bg-selected: var(--ds-brand-grey-900);
   --ds-color-bg-brand-subtle: var(--ds-brand-950);
   --ds-color-text: var(--ds-slate-50);
@@ -188,12 +209,15 @@
   --ds-color-text-selected: var(--ds-brand-300);
   --ds-color-border: var(--ds-slate-800);
   --ds-color-border-control: var(--ds-slate-500);
+  --ds-color-border-control-hover: var(--ds-slate-400);
   --ds-color-border-selected: var(--ds-brand-500);
   --ds-color-focus: var(--ds-brand-400);
   --ds-color-brand: var(--ds-brand-600);
   --ds-color-action-primary: var(--ds-brand-700);
   --ds-color-action-primary-hover: var(--ds-brand-800);
+  --ds-color-action-primary-pressed: var(--ds-brand-900);
   --ds-color-text-on-primary: var(--ds-neutral-0);
+  --ds-color-text-on-solid: var(--ds-neutral-0);
   --ds-color-success: var(--ds-green-400);
   --ds-color-success-bg: var(--ds-green-950);
   --ds-color-success-border: var(--ds-green-800);
@@ -202,6 +226,7 @@
   --ds-color-warning-bg: var(--ds-amber-950);
   --ds-color-warning-border: var(--ds-amber-800);
   --ds-color-danger: var(--ds-red-400);
+  --ds-color-danger-solid: var(--ds-red-700);
   --ds-color-danger-bg: var(--ds-red-950);
   --ds-color-danger-border: var(--ds-red-800);
   --ds-color-info: var(--ds-blue-400);

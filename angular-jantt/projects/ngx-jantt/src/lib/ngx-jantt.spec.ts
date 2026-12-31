@@ -13,7 +13,7 @@ import {
   type ProjectTask
 } from './contracts/project-plan';
 import { provideJanttLocale, provideJanttStrings } from './i18n/providers';
-import { provideJanttTheme, type JanttDensity, type JanttThemeConfig } from './theme/theme';
+import { JanttThemeService, provideJanttTheme, type JanttDensity, type JanttThemeConfig } from './theme/theme';
 
 @Component({
   standalone: true,
@@ -87,7 +87,7 @@ describe('NgxJanttComponent (A3)', () => {
       'Inbetriebnahme Linie 04'
     );
     expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain(
-      '2027-01-29'
+      '29.01.2027'
     );
     expect(fixture.componentInstance.emittedPlans.length).toBe(0);
   });
@@ -589,7 +589,7 @@ class DiConfiguredHostComponent {
   readonly themeTokens = signal<Readonly<Record<string, string>> | undefined>(undefined);
 }
 
-describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
+describe('NgxJanttComponent (DI i18n & external theming)', () => {
   afterEach(() => {
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-density');
@@ -599,7 +599,7 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     const extLocale = signal<JanttLocale>('en');
     const extAddLabel = signal('+ Custom Add');
     const extTheme = signal<JanttThemeConfig>({
-      preset: 'pilanda',
+      preset: 'auto',
       density: 'standard',
       brandColor: '#1d55f0',
       tokens: { '--ds-radius': '4px' }
@@ -621,7 +621,7 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     const hostEl = el.querySelector('ngx-jantt') as HTMLElement;
     expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain('Project end');
     expect(el.querySelector('[data-testid="ngx-jantt-add-task"]')?.textContent?.trim()).toBe('+ Custom Add');
-    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.dataset['ngxJanttTokens']).toBe('true');
     expect(hostEl.hasAttribute('data-theme')).toBe(false);
     expect(hostEl.getAttribute('data-density')).toBe('standard');
     expect(hostEl.style.getPropertyValue('--ds-brand')).toBe('#1d55f0');
@@ -631,7 +631,7 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     // Reactively switch upstream signals
     extLocale.set('de');
     extAddLabel.set('+ Eigene Aufgabe');
-    extTheme.set({ preset: 'pilanda-dark', density: 'comfortable' });
+    extTheme.set({ preset: 'dark', density: 'comfortable' });
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="ngx-jantt-meta-end"]')?.textContent).toContain('Projektende');
@@ -656,7 +656,7 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     await fixture.whenStable();
 
     const hostEl = fixture.nativeElement.querySelector('ngx-jantt') as HTMLElement;
-    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.dataset['ngxJanttTokens']).toBe('true');
     expect(hostEl.dataset['ngxJanttMode']).toBe('light');
 
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -666,7 +666,7 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     expect(hostEl.dataset['ngxJanttMode']).toBe('dark');
   });
 
-  it('räumt Inline-Theme-Variablen beim Wechsel zwischen Legacy-Theme und Pilanda sauber auf', async () => {
+  it('räumt Inline-Theme-Variablen beim Wechsel zwischen Core-Theme und Design-Tokens sauber auf', async () => {
     await TestBed.configureTestingModule({
       imports: [TestHostComponent]
     }).compileComponents();
@@ -678,11 +678,71 @@ describe('NgxJanttComponent (Pilanda DI i18n & external theming)', () => {
     const hostEl = fixture.nativeElement.querySelector('ngx-jantt') as HTMLElement;
     expect(hostEl.style.getPropertyValue('--jantt-bg')).toBeTruthy();
 
-    fixture.componentInstance.theme.set('pilanda-light');
+    fixture.componentInstance.theme.set('light');
     fixture.detectChanges();
 
-    expect(hostEl.dataset['ngxJanttPilanda']).toBe('true');
+    expect(hostEl.dataset['ngxJanttTokens']).toBe('true');
     expect(hostEl.getAttribute('data-theme')).toBe('light');
     expect(hostEl.style.getPropertyValue('--jantt-bg')).toBe('');
+  });
+
+  it('setzt data-ngx-jantt-brand bei JanttThemeService.setBrandColor() und entfernt es beim Zurücksetzen', async () => {
+    await TestBed.configureTestingModule({}).compileComponents();
+    const service = TestBed.inject(JanttThemeService);
+    service.setBrandColor('#008b8b');
+    TestBed.flushEffects();
+    expect(document.documentElement.style.getPropertyValue('--ds-brand')).toBe('#008b8b');
+    expect(document.documentElement.getAttribute('data-ngx-jantt-brand')).toBe('true');
+
+    service.setBrandColor(null);
+    TestBed.flushEffects();
+    expect(document.documentElement.style.getPropertyValue('--ds-brand')).toBe('');
+    expect(document.documentElement.getAttribute('data-ngx-jantt-brand')).toBeNull();
+  });
+
+  it('schließt Dialog im Lesemodus per Escape auch nach Klick auf nicht-fokussierbare Fläche und bereinigt gelöschte Vorgänger', async () => {
+    await TestBed.configureTestingModule({
+      imports: [TestHostComponent]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.componentInstance.readOnly.set(true);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+    cmp.openTask('B');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeTruthy();
+
+    // Simulate click leaving activeElement on document.body
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeNull();
+
+    // Switch back to editable mode, open task C with predecessor B, externally delete B -> saving C succeeds
+    fixture.componentInstance.readOnly.set(false);
+    fixture.detectChanges();
+    cmp.openTask('C');
+    fixture.detectChanges();
+
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Endabnahme aktualisiert';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const withoutB = structuredClone(DEMO_MONTAGE_PLAN);
+    withoutB.tasks = withoutB.tasks.filter((t) => t.id !== 'B');
+    withoutB.links = withoutB.links.filter((l) => l.source !== 'B' && l.target !== 'B');
+    fixture.componentInstance.plan.set(withoutB);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.failures.length).toBe(0);
+    expect(fixture.componentInstance.plan().tasks.find((t) => t.id === 'C')?.title).toBe(
+      'Endabnahme aktualisiert'
+    );
   });
 });

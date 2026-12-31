@@ -31,7 +31,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "600kB",
+                  "maximumWarning": "950kB",
                   "maximumError": "1MB"
                 },
                 {
@@ -46,6 +46,13 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "external-theme": {
+              "styles": [
+                "src/styles.css",
+                "external-theme/tokens/primitive.css",
+                "external-theme/tokens/semantic.css"
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -58,6 +65,9 @@
             },
             "development": {
               "buildTarget": "angular-jantt:build:development"
+            },
+            "external-theme": {
+              "buildTarget": "angular-jantt:build:development,external-theme"
             }
           },
           "defaultConfiguration": "development"

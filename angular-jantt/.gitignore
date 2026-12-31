@@ -43,6 +43,9 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
+# Local link to an external design system (see README.md)
+/external-theme
+
 # Test outputs & generated release artifacts
 /test-results/
 /playwright-report/

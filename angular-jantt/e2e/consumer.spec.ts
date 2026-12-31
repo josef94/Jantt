@@ -38,7 +38,7 @@ test.describe('Unabhängige Angular-Consumer-Anwendung (ngx-jantt aus .tgz)', ()
 
     // Switch primary plan to 8-task Pilotplan (2027-02-19) -> Chart 2 remains unaffected
     await page.getByTestId('btn-plan-second').click();
-    await expect(chart1.getByTestId('ngx-jantt-meta-end')).toContainText('2027-02-19');
+    await expect(chart1.getByTestId('ngx-jantt-meta-end')).toContainText('19.02.2027');
     await expect(chart1.getByTestId('ngx-jantt-task-count')).toContainText('8 Aufgaben');
     await expect(chart1.locator('.jantt-task-bar')).toHaveCount(8);
 
@@ -70,7 +70,7 @@ test.describe('Unabhängige Angular-Consumer-Anwendung (ngx-jantt aus .tgz)', ()
     const countBeforeResize = Number(await page.getByTestId('plan-change-count').textContent());
 
     // Resize Montage right handle +1 day -> exactly 1 planChange
-    const resizeHandle = barA.locator('.jantt-resize-handle-right, .jantt-resize-handle').last();
+    const resizeHandle = barA.locator('.jantt-resize-handle:not(.is-start)');
     await expect(resizeHandle).toBeAttached();
     await dragElementByX(page, resizeHandle, Math.round(dayWidth));
 
@@ -297,10 +297,15 @@ test.describe('Unabhängige Angular-Consumer-Anwendung (ngx-jantt aus .tgz)', ()
     expect(afterLinkDrag.links.find((l: any) => l.source === 'A' && l.target === 'B')?.id).toBe('L1');
     expect(afterLinkDrag.links.find((l: any) => l.source === 'B' && l.target === 'C')?.id).toBe('L2');
 
-    // Remove the A -> C dependency by clicking its SVG path directly
-    const depPath = chart1.locator('path.jantt-dep-path[data-from="A"][data-to="C"]');
-    await expect(depPath).toBeAttached();
-    await depPath.dispatchEvent('click');
+    // Remove the A -> C dependency: click the link, then confirm
+    const point = await chart1
+      .locator('path.jantt-dep-hit[data-from="A"][data-to="C"]')
+      .evaluate((el: SVGPathElement) => {
+        const { x, y } = el.getPointAtLength(el.getTotalLength() * 0.35).matrixTransform(el.getScreenCTM()!);
+        return { x, y };
+      });
+    await page.mouse.click(point.x, point.y);
+    await chart1.getByRole('button', { name: /^Abhängigkeit entfernen/ }).click();
 
     await expect.poll(async () => {
       const plan = await getPrimaryPlan(page);

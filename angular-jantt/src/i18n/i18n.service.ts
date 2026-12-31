@@ -30,15 +30,16 @@ import { isLocaleLoaded, loadLocale, onTextsLoaded, translate, type MessageKey }
 import type { Params } from './types';
 
 /**
- * Pilanda-style signal-based i18n service for the Jantt Angular workspace.
- * - German (`de-AT`) ships built-in; English (`en`) loads lazily as its own chunk.
+ * Signal-based i18n service for the Jantt Angular workspace.
+ * - Starts in the stored language, else the browser's, else English.
+ * - German ships built-in; English loads lazily as its own chunk.
  * - Syncs `<html lang>`, `Intl` locales (`dateLocale` / `intlLocale`), and `ngx-jantt` via `provideJanttLocale`.
  */
 @Injectable({ providedIn: 'root' })
 export class I18nService {
   private readonly doc = inject(DOCUMENT);
-  private readonly localeState = signal<Locale>(readLocale(this.storage()));
-  private readonly regionState = signal<Region>(readRegion(this.storage()));
+  private readonly localeState = signal<Locale>(readLocale(this.storage(), this.browserLanguages()));
+  private readonly regionState = signal<Region>(readRegion(this.storage(), this.browserLanguages()));
   private readonly readyState = signal(false);
   private readonly textsVersion = signal(0);
   private readonly loaded: Promise<void>;
@@ -121,19 +122,24 @@ export class I18nService {
     }).format(amount);
   }
 
-  formatDate(isoDate: string, options?: Intl.DateTimeFormatOptions): string {
-    const parsed = new Date(`${isoDate}T00:00:00Z`);
-    if (Number.isNaN(parsed.getTime())) return isoDate;
-    return new Intl.DateTimeFormat(this.dateLocale(), {
-      timeZone: 'UTC',
-      ...options
-    }).format(parsed);
+  private readonly mediumDate = computed(
+    () => new Intl.DateTimeFormat(this.dateLocale(), { dateStyle: 'medium', timeZone: 'UTC' })
+  );
+
+  /** Formats `YYYY-MM-DD` and keeps a time that follows it, e.g. `2027-01-05 09:30`. */
+  formatDate(iso: string): string {
+    const parsed = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+    return Number.isNaN(parsed.getTime()) ? iso : this.mediumDate().format(parsed) + iso.slice(10);
   }
 
   private applyLanguageTag(): void {
     if (this.doc?.documentElement) {
       this.doc.documentElement.lang = languageTag(this.localeState(), this.regionState());
     }
+  }
+
+  private browserLanguages(): readonly string[] {
+    return this.doc.defaultView?.navigator.languages ?? [];
   }
 
   private storage(): Storage | undefined {
@@ -145,7 +151,7 @@ export class I18nService {
   }
 }
 
-/** Provides Pilanda-style i18n for the workspace and wires `ngx-jantt` to follow the active locale. */
+/** Provides i18n for the workspace and wires `ngx-jantt` to follow the active locale. */
 export function provideI18n(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideJanttLocale(() => inject(I18nService).locale()),

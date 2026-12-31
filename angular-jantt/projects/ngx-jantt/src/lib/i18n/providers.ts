@@ -1,6 +1,7 @@
 import {
   InjectionToken,
   Injector,
+  LOCALE_ID,
   computed,
   inject,
   runInInjectionContext,
@@ -16,15 +17,14 @@ export type JanttLocaleSource = () => JanttLocale;
 /** Reactive source returning partial label overrides (e.g. `() => inject(I18nService).janttLabels()`). */
 export type JanttStringsSource = () => Partial<NgxJanttLabels>;
 
-const DEFAULT_LOCALE_SIGNAL: Signal<JanttLocale> = signal<JanttLocale>('de').asReadonly();
-
 /**
  * Injection token providing the default locale for all `<ngx-jantt>` instances in the injector subtree.
- * Mirrors Pilanda's reactive DI pattern: accepts a static locale or a reactive getter function.
+ * Follows the application's `LOCALE_ID` unless `provideJanttLocale` is used.
  */
 export const JANTT_LOCALE = new InjectionToken<Signal<JanttLocale>>('JANTT_LOCALE', {
   providedIn: 'root',
-  factory: () => DEFAULT_LOCALE_SIGNAL
+  factory: () =>
+    signal<JanttLocale>(/^de\b/i.test(inject(LOCALE_ID)) ? 'de' : 'en').asReadonly()
 });
 
 /**
@@ -55,8 +55,7 @@ export function provideJanttLocale(locale: JanttLocale | JanttLocaleSource): Pro
 
 /**
  * Overrides some or all built-in `<ngx-jantt>` labels statically or from a reactive source.
- * Uses Pilanda's `followUiStrings` pattern: returned object properties are enumerable getters
- * reading from an internal `computed()`, so spreading `{ ...base, ...overrides }` inside a
+ * Returned object properties are live reads of an internal `computed()`, so spreading `{ ...base, ...overrides }` inside a
  * component `computed()` automatically tracks upstream signal changes.
  */
 export function provideJanttStrings(

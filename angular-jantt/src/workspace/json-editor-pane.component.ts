@@ -17,7 +17,12 @@ import { TranslatePipe } from '../i18n/t.pipe';
         <div class="ws-json-title-row">
           <span class="ws-json-brace">&#123; &#125;</span>
           <strong>{{ 'jsonEditor.title' | t }}</strong>
-          <span class="ws-live-dot" [title]="'jsonEditor.syncedTitle' | t"></span>
+          <span
+            class="ws-live-dot"
+            [class.is-dirty]="isDirty() && validation().valid"
+            [class.is-invalid]="!validation().valid"
+            [title]="'jsonEditor.syncedTitle' | t"
+          ></span>
         </div>
         <div class="ws-json-actions">
           <button type="button" class="ws-btn ws-btn-sm" [title]="'jsonEditor.formatTitle' | t" (click)="formatJson()">
@@ -46,11 +51,12 @@ import { TranslatePipe } from '../i18n/t.pipe';
           <button
             type="button"
             class="ws-btn ws-btn-sm"
+            [attr.aria-label]="'jsonEditor.collapseTitle' | t"
             [title]="'jsonEditor.collapseTitle' | t"
             data-testid="ws-json-collapse"
             (click)="collapseRequest.emit()"
           >
-            ‹
+            <span aria-hidden="true">‹</span>
           </button>
         </div>
       </div>
@@ -58,6 +64,7 @@ import { TranslatePipe } from '../i18n/t.pipe';
       <textarea
         class="ws-json-textarea"
         spellcheck="false"
+        [attr.aria-label]="'nav.jsonToggle' | t"
         data-testid="ws-json-textarea"
         [readOnly]="readOnly()"
         [value]="text()"
@@ -79,7 +86,7 @@ import { TranslatePipe } from '../i18n/t.pipe';
           </span>
         }
         @if (validation().error && (!readOnly() || isDirty())) {
-          <div class="ws-alert ws-alert-error ws-small" data-testid="ws-json-error">
+          <div class="ws-banner ws-banner-error ws-small" role="alert" data-testid="ws-json-error">
             {{ validation().error }}
           </div>
         }
@@ -99,6 +106,7 @@ export class JsonEditorPaneComponent implements OnDestroy {
   readonly copied = signal(false);
   private lastPlanId = '';
   private pendingApplyBase: ProjectPlan | null = null;
+  private pendingApplySignature: string | null = null;
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -108,8 +116,11 @@ export class JsonEditorPaneComponent implements OnDestroy {
         this.isDirty.set(false);
         this.pendingApplyBase = null;
       } else if (this.pendingApplyBase !== null && p !== this.pendingApplyBase) {
-        this.isDirty.set(false);
+        if (this.pendingApplySignature && JSON.stringify(p.tasks) === this.pendingApplySignature) {
+          this.isDirty.set(false);
+        }
         this.pendingApplyBase = null;
+        this.pendingApplySignature = null;
       }
       this.lastPlanId = p.id;
       if (!this.isDirty()) {
@@ -178,6 +189,8 @@ export class JsonEditorPaneComponent implements OnDestroy {
   onInput(value: string): void {
     this.text.set(value);
     this.isDirty.set(true);
+    this.pendingApplyBase = null;
+    this.pendingApplySignature = null;
   }
 
   formatJson(): void {
@@ -222,6 +235,7 @@ export class JsonEditorPaneComponent implements OnDestroy {
       revision: current.revision
     };
     this.pendingApplyBase = current;
+    this.pendingApplySignature = JSON.stringify(candidate.tasks);
     this.planApply.emit(candidate);
   }
 }
