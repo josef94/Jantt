@@ -192,6 +192,7 @@ export class NgxJanttComponent implements OnDestroy {
 
   readonly planChange = output<ProjectPlan>();
   readonly taskSelected = output<ProjectTask>();
+  readonly taskAddRequested = output<void>();
   readonly failed = output<JanttFailureEvent>();
 
   private readonly doc = inject(DOCUMENT);
@@ -308,6 +309,7 @@ export class NgxJanttComponent implements OnDestroy {
       this.applyHostThemeVars(activeTheme, activeDensity, activeBrand, activeTokens);
 
       if (this.lastPlanId !== null && this.lastPlanId !== currentPlan.id) {
+        const hadOpenDialog = this.activeDialog() !== null;
         this.activeDialog.set(null);
         this.dialogDirty = false;
         this.dialogError.set(null);
@@ -315,8 +317,12 @@ export class NgxJanttComponent implements OnDestroy {
         this.autoCascadeDisabledByDrift.set(false);
         this.pendingCommitPlan = null;
         this.pendingCommitBase = null;
-        this.focusReturnTarget = null;
-        this.focusReturnTaskId = null;
+        if (hadOpenDialog) {
+          this.restoreFocusOrigin();
+        } else {
+          this.focusReturnTarget = null;
+          this.focusReturnTaskId = null;
+        }
       } else if (this.lastPlanRef !== null && this.lastPlanRef !== currentPlan) {
         untracked(() => this.reconcileOpenDialogWithPlan(currentPlan));
       }
@@ -338,7 +344,7 @@ export class NgxJanttComponent implements OnDestroy {
       this.lastPlanRef = currentPlan;
 
       if (this.isBrowserReady && this.bridge) {
-        this.bridge.update(toJantt(chartPlan), options);
+        this.bridge.update(toJantt(chartPlan, { locale: options.locale }), options);
       }
     });
   }
@@ -360,13 +366,20 @@ export class NgxJanttComponent implements OnDestroy {
   }
 
   protected openCreateDialog(): void {
-    if (this.effectiveReadOnly() || !this.useBuiltInDialog()) {
+    if (this.effectiveReadOnly()) {
+      return;
+    }
+    if (!this.useBuiltInDialog()) {
+      this.taskAddRequested.emit();
       return;
     }
     this.captureFocusOrigin(null);
     const current = this.plan();
+    const today = new Date().toISOString().slice(0, 10);
+    const fallbackDate =
+      current.meta.end && current.meta.end < today ? current.meta.end : today;
     const defaultStart =
-      current.tasks[0]?.start || current.meta.start || '2027-01-10';
+      current.tasks[0]?.start || current.meta.start || fallbackDate;
     const defaultEnd = defaultStart;
     const newTask: ProjectTask = {
       id: createNextTaskId(current.tasks),
@@ -411,6 +424,7 @@ export class NgxJanttComponent implements OnDestroy {
         : event;
     const outcome = processDialogSave(effectiveEvent, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
+      autoResolve: this.effectiveAutoCascade(),
       locale: this.effectiveLocale()
     });
     if (!outcome.ok) {
@@ -436,7 +450,12 @@ export class NgxJanttComponent implements OnDestroy {
   }
 
   private readDocumentThemeMode(): JanttThemeMode {
-    const attr = this.doc?.documentElement?.getAttribute('data-theme')?.toLowerCase();
+    const hostEl = this.hostRef?.nativeElement;
+    const themedAncestor = hostEl?.parentElement?.closest?.('[data-theme]');
+    const attr = (
+      themedAncestor?.getAttribute('data-theme') ??
+      this.doc?.documentElement?.getAttribute('data-theme')
+    )?.toLowerCase();
     return attr === 'dark' ? 'dark' : 'light';
   }
 
@@ -450,10 +469,20 @@ export class NgxJanttComponent implements OnDestroy {
         this.documentThemeMode.set(nextMode);
       }
     });
-    this.themeObserver.observe(this.doc.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme']
-    });
+    const observed = new Set<Element>();
+    observed.add(this.doc.documentElement);
+    if (this.doc.body) observed.add(this.doc.body);
+    let cursor: HTMLElement | null = this.hostRef?.nativeElement?.parentElement ?? null;
+    while (cursor) {
+      observed.add(cursor);
+      cursor = cursor.parentElement;
+    }
+    for (const target of observed) {
+      this.themeObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+      });
+    }
   }
 
   private applyHostThemeVars(
@@ -539,6 +568,7 @@ export class NgxJanttComponent implements OnDestroy {
         this.activeDialog.set(null);
         this.dialogDirty = false;
         this.dialogError.set(null);
+        this.restoreFocusOrigin();
       } else if (!open.externalDeleted) {
         this.activeDialog.set({
           ...open,
@@ -585,10 +615,14 @@ export class NgxJanttComponent implements OnDestroy {
       }
       if (taskId) {
         const host = this.chartHostRef()?.nativeElement;
-        const bar = host?.querySelector<HTMLElement>(
-          `.jantt-task-bar[data-task-id="${CSS.escape(taskId)}"]`
+        const safeId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(taskId)
+            : taskId.replace(/["\\]/g, '\\$&');
+        const targetEl = host?.querySelector<HTMLElement>(
+          `.jantt-task-bar[data-task-id="${safeId}"], .jantt-milestone[data-task-id="${safeId}"], .jantt-label-row[data-row-id="${safeId}"]`
         );
-        bar?.focus();
+        targetEl?.focus();
       }
     });
   }
@@ -614,7 +648,7 @@ export class NgxJanttComponent implements OnDestroy {
       this.bridgeOptions()
     );
 
-    this.bridge.mount(toJantt(this.plan()));
+    this.bridge.mount(toJantt(this.plan(), { locale: this.effectiveLocale() }));
   }
 
   private handleTaskSelected(taskId: string): void {
@@ -652,6 +686,7 @@ export class NgxJanttComponent implements OnDestroy {
     const confirmed = this.plan();
     const outcome = processChartCommit(draft, confirmed, this.rule(), {
       allowLockChanges: this.canEditLocks(),
+      autoResolve: this.effectiveAutoCascade(),
       locale: this.effectiveLocale()
     });
 
@@ -696,6 +731,6 @@ export class NgxJanttComponent implements OnDestroy {
 
   private resyncConfirmedChart(): void {
     if (!this.bridge) return;
-    this.bridge.update(toJantt(this.plan()), this.bridgeOptions());
+    this.bridge.update(toJantt(this.plan(), { locale: this.effectiveLocale() }), this.bridgeOptions());
   }
 }

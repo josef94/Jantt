@@ -1,17 +1,18 @@
 import { ChangeDetectionStrategy, Component, output } from '@angular/core';
 import '../i18n/register-de-workspace';
 import { TranslatePipe } from '../i18n/t.pipe';
+import { ModalFocusTrapDirective } from './modal-focus';
 
 @Component({
   selector: 'app-shortcuts-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [ModalFocusTrapDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .ws-shortcuts-grid { display: flex; flex-direction: column; gap: 8px; }
     .ws-shortcut-row { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--jantt-border-subtle); font-size: 12.5px; }
     .ws-shortcut-row span { margin-inline-start: auto; }
-    kbd { padding: 2px 6px; border-radius: 5px; border: 1px solid var(--jantt-border); background: var(--jantt-surface); font-family: var(--jantt-font-mono); font-size: 11px; font-weight: 700; }
+    kbd { padding: 2px 6px; border-radius: var(--ds-radius, 0); border: 1px solid var(--jantt-border); background: var(--jantt-surface); font-family: var(--jantt-font-mono); font-size: 11px; font-weight: 700; }
   `],
   template: `
     <div class="ws-modal-backdrop" (click)="closed.emit()">
@@ -19,13 +20,14 @@ import { TranslatePipe } from '../i18n/t.pipe';
         class="ws-modal-card"
         role="dialog"
         aria-modal="true"
-        [attr.aria-label]="'shortcuts.ariaLabel' | t"
+        aria-labelledby="ws-shortcuts-modal-title"
+        wsModalFocusTrap
         data-testid="ws-shortcuts-modal"
         (click)="$event.stopPropagation()"
         (keydown.escape)="closed.emit()"
       >
         <div class="ws-modal-head">
-          <h3>{{ 'shortcuts.title' | t }}</h3>
+          <h2 id="ws-shortcuts-modal-title" class="ws-section-title">{{ 'shortcuts.title' | t }}</h2>
           <button type="button" class="ws-btn ws-btn-sm" (click)="closed.emit()">{{ 'common.close' | t }}</button>
         </div>
 

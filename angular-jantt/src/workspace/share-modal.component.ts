@@ -3,11 +3,12 @@ import '../i18n/register-de-workspace';
 import { compressPlanToUrlPayload } from '@jantt/core';
 import { toJantt, type ProjectPlan } from 'ngx-jantt';
 import { TranslatePipe } from '../i18n/t.pipe';
+import { ModalFocusTrapDirective } from './modal-focus';
 
 @Component({
   selector: 'app-share-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [ModalFocusTrapDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .ws-copy-row, .ws-copy-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -19,13 +20,14 @@ import { TranslatePipe } from '../i18n/t.pipe';
         class="ws-modal-card"
         role="dialog"
         aria-modal="true"
-        [attr.aria-label]="'share.ariaLabel' | t"
+        aria-labelledby="ws-share-modal-title"
+        wsModalFocusTrap
         data-testid="ws-share-modal"
         (click)="$event.stopPropagation()"
         (keydown.escape)="closed.emit()"
       >
         <div class="ws-modal-head">
-          <h3>{{ 'share.title' | t }}</h3>
+          <h2 id="ws-share-modal-title" class="ws-section-title">{{ 'share.title' | t }}</h2>
           <button type="button" class="ws-btn ws-btn-sm" (click)="closed.emit()">{{ 'common.close' | t }}</button>
         </div>
 
@@ -69,7 +71,12 @@ export class ShareModalComponent implements OnDestroy {
 
   readonly shareUrl = computed(() => {
     try {
-      const encoded = compressPlanToUrlPayload(toJantt(this.plan()));
+      const p = this.plan();
+      const jantt = toJantt(p);
+      if (Array.isArray(p['notes'])) {
+        (jantt.meta as Record<string, unknown>)['__ngxNotes'] = structuredClone(p['notes']);
+      }
+      const encoded = compressPlanToUrlPayload(jantt);
       const base =
         typeof window !== 'undefined'
           ? `${window.location.origin}${window.location.pathname}`

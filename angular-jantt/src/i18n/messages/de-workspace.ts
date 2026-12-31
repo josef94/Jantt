@@ -288,6 +288,7 @@ export const deWorkspace = {
     tasksCountShort_one: '{count} Aufg.',
     emptyList: 'Keine passenden Notizen gefunden.',
     savedStatus: '✓ Gespeichert',
+    savingStatus: 'Speichert…',
     timestampBtn: 'Zeitstempel',
     pinned: 'Angeheftet',
     pin: 'Anheften',

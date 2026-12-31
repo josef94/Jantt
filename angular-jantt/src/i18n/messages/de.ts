@@ -138,7 +138,10 @@ export const de = {
     importSuccess_one: 'Importiert aus „{filename}“ ({count} Aufgabe).',
     importFailed: 'Import fehlgeschlagen: {error}',
     sharedSnapshotNotice:
-      'Geteilter URL-Schnappschuss (#data=) im Lesemodus angezeigt – lokaler Speicher bleibt unverändert.'
+      'Geteilter URL-Schnappschuss (#data=) im Lesemodus angezeigt – lokaler Speicher bleibt unverändert.',
+    sharedSnapshotInvalid:
+      'Geteilter URL-Schnappschuss (#data=) konnte nicht gelesen werden und wurde ignoriert.',
+    exportFailed: 'Export fehlgeschlagen: {error}'
   },
   placeholders: {
     json: 'JSON-Editor wird geladen…',

@@ -18,6 +18,7 @@
   --ngx-fb-border-control: #64748b;
   --ngx-fb-border-selected: #0284c7;
   --ngx-fb-focus: #0284c7;
+  --ngx-fb-text-link: #0369a1;
   --ngx-fb-action-primary: #0369a1;
   --ngx-fb-action-primary-hover: #075985;
   --ngx-fb-action-primary-pressed: #0c4a6e;
@@ -64,6 +65,10 @@ ngx-jantt[data-ngx-jantt-mode='dark'][data-ngx-jantt-tokens='true'] {
   --ngx-fb-border-control: #7587a0;
   --ngx-fb-border-selected: #0ea5e9;
   --ngx-fb-focus: #38bdf8;
+  --ngx-fb-text-link: #38bdf8;
+  --ngx-fb-action-primary: #0284c7;
+  --ngx-fb-action-primary-hover: #0369a1;
+  --ngx-fb-action-primary-pressed: #075985;
   --ngx-fb-info: #7db4fc;
   --ngx-fb-info-bg: #172554;
   --ngx-fb-info-border: #1e40af;
@@ -145,8 +150,8 @@ ngx-jantt[data-ngx-jantt-tokens='true'] {
 /* Otherwise the scroller squeezes this group and its buttons slide under the next one. */
 ngx-jantt .jantt-toolbar-center { flex-shrink: 0; }
 
-/* Mounted on <body>, so it would inherit the page's font. */
-.jantt-hover-card { font-family: var(--jantt-font-sans); }
+/* Mounted on <body>, so it would inherit the page's font; keep below host nav/modals/dialogs. */
+.jantt-hover-card { font-family: var(--jantt-font-sans); z-index: 850 !important; }
 
 /* Flat chrome, driven by --ds-radius */
 ngx-jantt[data-ngx-jantt-tokens='true'] :is(
@@ -164,10 +169,39 @@ ngx-jantt[data-ngx-jantt-tokens='true'] :is(
 ) { border-radius: var(--ds-radius, var(--ngx-fb-radius)); }
 
 ngx-jantt[data-ngx-jantt-tokens='true'] .jantt-toolbar {
+  position: relative;
+  z-index: 90;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   background: var(--jantt-bg);
   border-bottom: 1px solid var(--jantt-border);
+}
+
+ngx-jantt[data-ngx-jantt-tokens='true'] :is(
+  .jantt-critical-btn,
+  .jantt-category-select,
+  .jantt-settings-btn,
+  .jantt-scale-btn:not(.is-active),
+  .jantt-zoom-strip > button,
+  .jantt-rowheight-strip > button
+) {
+  background-color: var(--jantt-bg);
+  color: var(--jantt-text);
+  border-color: var(--jantt-border-strong);
+}
+
+ngx-jantt[data-ngx-jantt-tokens='true'] :is(.jantt-critical-btn, .jantt-category-select, .jantt-settings-btn, .jantt-scale-btn:not(.is-active)):hover:not(:disabled) {
+  background-color: var(--jantt-surface-hover);
+}
+
+ngx-jantt[data-ngx-jantt-tokens='true'] .jantt-settings-popover {
+  z-index: 200;
+  max-height: min(62vh, 420px);
+  overflow-y: auto;
+  background: var(--ds-color-bg-raised, var(--ngx-fb-bg-raised));
+  color: var(--jantt-text);
+  border-color: var(--jantt-border);
+  box-shadow: var(--ds-shadow-overlay, var(--ngx-fb-shadow-overlay));
 }
 
 ngx-jantt[data-ngx-jantt-tokens='true'] :is(.jantt-scale-group, .jantt-zoom-strip, .jantt-rowheight-strip) {
@@ -239,7 +273,8 @@ ngx-jantt[data-ngx-jantt-tokens='true'] :is(.ngx-jantt-field input, .ngx-jantt-f
 }
 
 ngx-jantt[data-ngx-jantt-tokens='true'] :is(.ngx-jantt-field input[type='text'], .ngx-jantt-field input[type='date'], .ngx-jantt-field input[type='number'], .ngx-jantt-field select):focus-visible {
-  outline: none;
+  outline: 2px solid var(--jantt-dep-line-active);
+  outline-offset: -1px;
   border-bottom-color: var(--jantt-dep-line-active);
   box-shadow: inset 0 -1px 0 var(--jantt-dep-line-active);
 }
@@ -281,7 +316,7 @@ ngx-jantt { display: block; width: 100%; font-family: var(--jantt-font-sans, var
 
 .ngx-jantt-meta-badge {
   background: var(--jantt-accent-glow, var(--ngx-fb-bg-selected));
-  color: var(--ds-color-text-link, var(--jantt-accent, var(--ngx-fb-action-primary)));
+  color: var(--ds-color-text-link, var(--ngx-fb-text-link));
   border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border));
 }
 
@@ -343,7 +378,7 @@ ngx-jantt { display: block; width: 100%; font-family: var(--jantt-font-sans, var
   display: flex;
   justify-content: flex-end;
   align-items: stretch;
-  z-index: 10000;
+  z-index: var(--ngx-jantt-dialog-z-index, 1200);
   animation: ngx-jantt-fade-in var(--ds-motion-duration-standard, var(--ngx-fb-motion-duration)) var(--ds-motion-easing, var(--ngx-fb-motion-easing));
 }
 
@@ -393,7 +428,7 @@ ngx-jantt { display: block; width: 100%; font-family: var(--jantt-font-sans, var
 .ngx-jantt-drawer-body { padding: var(--ds-space-inset, var(--ngx-fb-space-inset)); overflow-y: auto; flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--ds-space-gap, var(--ngx-fb-space-gap)); }
 .ngx-jantt-schedule-card { background: var(--jantt-bg, var(--ngx-fb-bg-surface)); border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border)); border-radius: 10px; padding: var(--ds-space-inset, var(--ngx-fb-space-inset)); display: flex; flex-direction: column; gap: 10px; }
 .ngx-jantt-schedule-span { display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border)); font-size: 12px; color: var(--jantt-text-muted, var(--ngx-fb-text-muted)); }
-.ngx-jantt-schedule-span strong, .ngx-jantt-mono-accent { font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono)); font-variant-numeric: tabular-nums; color: var(--ds-color-text-link, var(--jantt-accent, var(--ngx-fb-action-primary))); }
+.ngx-jantt-schedule-span strong, .ngx-jantt-mono-accent { font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono)); font-variant-numeric: tabular-nums; color: var(--ds-color-text-link, var(--ngx-fb-text-link)); }
 .ngx-jantt-field { display: flex; flex-direction: column; gap: 4px; }
 .ngx-jantt-field > label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--jantt-text-muted, var(--ngx-fb-text-muted)); }
 
@@ -419,6 +454,10 @@ ngx-jantt { display: block; width: 100%; font-family: var(--jantt-font-sans, var
 .ngx-jantt-hex-readout { font-family: var(--jantt-font-mono, var(--ngx-fb-font-mono)); font-size: 11px; color: var(--jantt-text-muted, var(--ngx-fb-text-muted)); margin-left: auto; }
 .ngx-jantt-color-reset { border: 1px solid var(--jantt-border, var(--ngx-fb-border)); background: var(--jantt-surface, var(--ngx-fb-bg-sunken)); color: var(--jantt-text-muted, var(--ngx-fb-text-muted)); border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 500; cursor: pointer; }
 .ngx-jantt-color-reset:hover { background: var(--jantt-surface-hover, var(--ngx-fb-bg-hover)); color: var(--jantt-text, var(--ngx-fb-text)); }
+:is(.ngx-jantt-banner-dismiss, .ngx-jantt-drawer-close, .ngx-jantt-color-swatch, .ngx-jantt-color-reset, .ngx-jantt-lock-card input, .ngx-jantt-drawer-resizer):focus-visible { outline: 2px solid var(--ds-color-focus, var(--ngx-fb-focus)); outline-offset: 2px; }
+.ngx-jantt-predecessors-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.ngx-jantt-predecessors-fieldset > legend { padding: 0; font-size: 12px; font-weight: 500; color: var(--jantt-text-muted, var(--ngx-fb-text-muted)); }
+.ngx-jantt-duration-invalid { color: var(--ds-color-danger, var(--ngx-fb-danger)) !important; }
 .ngx-jantt-btn-sm { min-height: var(--ds-size-control-small, var(--ngx-fb-size-control-small)); padding: 2px 10px; font-size: 12px; white-space: nowrap; }
 .ngx-jantt-predecessors { display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--jantt-border-subtle, var(--ngx-fb-border)); border-radius: 8px; background: var(--jantt-bg, var(--ngx-fb-bg-surface)); }
 .ngx-jantt-predecessor-item, .ngx-jantt-checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--jantt-text, var(--ngx-fb-text)); }

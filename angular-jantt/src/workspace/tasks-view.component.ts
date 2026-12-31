@@ -31,7 +31,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
       <!-- Playground Summary Header Card -->
       <div class="ws-tasks-hero">
         <div class="ws-tasks-hero-left">
-          <h3 class="ws-section-title">{{ 'tasks.title' | t }}</h3>
+          <h2 class="ws-section-title">{{ 'tasks.title' | t }}</h2>
           <p class="ws-muted ws-small">
             {{ 'tasks.summary' | t : { filtered: filteredTasks().length, total: plan().tasks.length, completed: completedCount(), inProgress: inProgressCount() } }}
           </p>
@@ -51,6 +51,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
           <input
             type="search"
             class="ws-search-input"
+            [attr.aria-label]="'tasks.searchPlaceholder' | t"
             [placeholder]="'tasks.searchPlaceholder' | t"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
@@ -76,17 +77,6 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               {{ 'tasks.layoutCards' | t }}
             </button>
           </div>
-
-          @if (!readOnly()) {
-            <button
-              type="button"
-              class="ws-btn ws-btn-primary ws-btn-sm"
-              data-testid="tasks-add-btn"
-              (click)="addTaskRequest.emit()"
-            >
-              {{ 'common.add' | t }}
-            </button>
-          }
         </div>
       </div>
 
@@ -205,11 +195,12 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       class="ws-check-btn"
                       [class.is-checked]="statusDef.id === 'completed'"
                       [disabled]="readOnly()"
+                      [attr.aria-label]="(statusDef.id === 'completed' ? ('tasks.markOpen' | t) : ('tasks.markDone' | t)) + ': ' + task.title"
                       [title]="statusDef.id === 'completed' ? ('tasks.markOpen' | t) : ('tasks.markDone' | t)"
                       [attr.data-testid]="'tasks-toggle-done-' + task.id"
                       (click)="toggleCompletion(task)"
                     >
-                      {{ statusDef.id === 'completed' ? '✓' : '' }}
+                      <span aria-hidden="true">{{ statusDef.id === 'completed' ? '✓' : '' }}</span>
                     </button>
                   </td>
                   <td>
@@ -253,6 +244,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                   <td>
                     <select
                       class="ws-select-sm kb-status-select"
+                      [attr.aria-label]="task.title"
                       [disabled]="readOnly()"
                       [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
@@ -276,10 +268,11 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                       <button
                         type="button"
                         class="ws-icon-danger-btn"
+                        [attr.aria-label]="('tasks.deleteTitle' | t) + ': ' + task.title"
                         [title]="'tasks.deleteTitle' | t"
                         (click)="deleteTask(task.id)"
                       >
-                        🗑
+                        <span aria-hidden="true">🗑</span>
                       </button>
                     </td>
                   }
@@ -371,6 +364,7 @@ import { WorkspaceFilterService } from './workspace-filter.service';
               <div class="ws-task-card-foot">
                 <select
                   class="ws-select-sm kb-status-select"
+                  [attr.aria-label]="task.title"
                   [disabled]="readOnly()"
                   [style.--status-accent]="statusDef.accent"
                   [value]="statusDef.id"
@@ -381,8 +375,14 @@ import { WorkspaceFilterService } from './workspace-filter.service';
                   }
                 </select>
                 @if (!readOnly()) {
-                  <button type="button" class="ws-icon-danger-btn" [title]="'common.delete' | t" (click)="deleteTask(task.id)">
-                    🗑
+                  <button
+                    type="button"
+                    class="ws-icon-danger-btn"
+                    [attr.aria-label]="('common.delete' | t) + ': ' + task.title"
+                    [title]="'common.delete' | t"
+                    (click)="deleteTask(task.id)"
+                  >
+                    <span aria-hidden="true">🗑</span>
                   </button>
                 }
               </div>
@@ -547,12 +547,16 @@ export class TasksViewComponent {
     if (this.readOnly()) return;
     const sel = new Set(this.selectedIds());
     if (sel.size === 0) return;
+    let moved = false;
     const draft = structuredClone(this.plan());
-    draft.tasks = draft.tasks.map((t) =>
-      sel.has(t.id) && !t['locked']
-        ? { ...t, start: addDays(t.start, deltaDays), end: addDays(t.end, deltaDays) }
-        : t
-    );
+    draft.tasks = draft.tasks.map((t) => {
+      if (sel.has(t.id) && !t['locked']) {
+        moved = true;
+        return { ...t, start: addDays(t.start, deltaDays), end: addDays(t.end, deltaDays) };
+      }
+      return t;
+    });
+    if (!moved) return;
     this.planChange.emit(draft);
   }
 

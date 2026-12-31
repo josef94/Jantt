@@ -63,17 +63,26 @@
         >
           {{ 'nav.share' | t }}
         </button>
-        <label class="ws-cluster-btn ws-upload-btn" [title]="'nav.importTitle' | t">
+        <button
+          type="button"
+          class="ws-cluster-btn ws-upload-btn"
+          [title]="'nav.importTitle' | t"
+          [disabled]="effectiveReadOnly()"
+          (click)="importInput.click()"
+        >
           {{ 'nav.import' | t }}
-          <input
-            type="file"
-            accept=".json,.xml,.xer,.csv"
-            hidden
-            data-testid="ws-import-input"
-            [disabled]="effectiveReadOnly()"
-            (change)="onImportFile($event)"
-          />
-        </label>
+        </button>
+        <input
+          #importInput
+          type="file"
+          accept=".json,.xml,.xer,.csv"
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+          data-testid="ws-import-input"
+          [disabled]="effectiveReadOnly()"
+          (change)="onImportFile($event)"
+        />
         <select
           class="ws-cluster-select"
           [attr.aria-label]="'nav.exportAria' | t"
@@ -95,22 +104,24 @@
         <button
           type="button"
           class="ws-cluster-btn"
+          [attr.aria-label]="'nav.undoTitle' | t"
           [title]="'nav.undoTitle' | t"
           data-testid="ws-undo"
           [disabled]="!canUndo()"
           (click)="undo()"
         >
-          ↶
+          <span aria-hidden="true">↶</span>
         </button>
         <button
           type="button"
           class="ws-cluster-btn"
+          [attr.aria-label]="'nav.redoTitle' | t"
           [title]="'nav.redoTitle' | t"
           data-testid="ws-redo"
           [disabled]="!canRedo()"
           (click)="redo()"
         >
-          ↷
+          <span aria-hidden="true">↷</span>
         </button>
         <span class="ws-cluster-divider"></span>
         <button
@@ -185,11 +196,12 @@
         <button
           type="button"
           class="ws-cluster-btn"
+          [attr.aria-label]="'nav.shortcutsTitle' | t"
           [title]="'nav.shortcutsTitle' | t"
           data-testid="ws-shortcuts-btn"
           (click)="showShortcutsModal.set(true)"
         >
-          ?
+          <span aria-hidden="true">?</span>
         </button>
       </div>
     </div>
@@ -205,7 +217,7 @@
       }
 
       @if (state().conflict; as conflict) {
-        <section class="ws-panel ws-conflict-panel" data-testid="demo-conflict-panel">
+        <section class="ws-panel ws-conflict-panel" role="alert" data-testid="demo-conflict-panel">
           <h2 class="ws-section-title">{{ 'banners.conflictTitle' | t }}</h2>
           <p>{{ conflict.message }}</p>
           <div class="ws-conflict-compare">
@@ -244,7 +256,7 @@
       }
 
       @if (state().uncertainSave; as uncertain) {
-        <section class="ws-panel ws-timeout-panel" data-testid="demo-timeout-panel">
+        <section class="ws-panel ws-timeout-panel" role="alert" data-testid="demo-timeout-panel">
           <h2 class="ws-section-title">{{ 'banners.timeoutTitle' | t }}</h2>
           <p>{{ uncertain.message }}</p>
           <div>
@@ -283,9 +295,14 @@
           class="ws-splitter"
           [class.is-resizing]="isResizingSplitter()"
           role="separator"
+          tabindex="0"
           aria-orientation="vertical"
+          [attr.aria-valuenow]="jsonPaneWidth()"
+          aria-valuemin="260"
+          aria-valuemax="720"
           [attr.aria-label]="'placeholders.splitterAria' | t"
           (pointerdown)="startSplitterDrag($event)"
+          (keydown)="onSplitterKeydown($event)"
         >
           <span class="ws-splitter-handle"></span>
         </div>
@@ -294,10 +311,13 @@
       <div class="ws-chart-card">
         <!-- Tier 2: View Switcher + Compact Plan/Sim Controls (single 42px row) -->
         <div class="ws-view-nav-bar">
-          <div class="ws-view-tabs" role="tablist" [attr.aria-label]="'views.ariaLabel' | t">
+          <div class="ws-view-tabs" role="tablist" [attr.aria-label]="'views.ariaLabel' | t" (keydown)="onTablistKeydown($event)">
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-gantt"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'gantt' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'gantt'"
               [attr.aria-selected]="activeView() === 'gantt'"
@@ -314,6 +334,9 @@
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-canvas"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'canvas' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'canvas'"
               [attr.aria-selected]="activeView() === 'canvas'"
@@ -328,6 +351,9 @@
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-kanban"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'kanban' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'kanban'"
               [attr.aria-selected]="activeView() === 'kanban'"
@@ -345,6 +371,9 @@
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-tasks"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'tasks' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'tasks'"
               [attr.aria-selected]="activeView() === 'tasks'"
@@ -360,6 +389,9 @@
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-analytics"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'analytics' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'analytics'"
               [attr.aria-selected]="activeView() === 'analytics'"
@@ -374,6 +406,9 @@
             <button
               type="button"
               role="tab"
+              id="ws-tab-btn-notes"
+              aria-controls="ws-active-tabpanel"
+              [attr.tabindex]="activeView() === 'notes' ? 0 : -1"
               class="ws-tab"
               [class.is-active]="activeView() === 'notes'"
               [attr.aria-selected]="activeView() === 'notes'"
@@ -393,19 +428,19 @@
 
           <div class="ws-nav-bar-right">
             <div class="ws-plan-pills" role="group" [attr.aria-label]="'plans.ariaLabel' | t">
-              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === montagePlanId" data-testid="demo-load-montage" (click)="selectPlan(montagePlanId)">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === montagePlanId" [attr.aria-pressed]="selectedPlanId() === montagePlanId" data-testid="demo-load-montage" (click)="selectPlan(montagePlanId)">
                 {{ 'plans.montage' | t }}
               </button>
-              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === projektplanId" data-testid="demo-load-projektplan" (click)="selectPlan(projektplanId)">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === projektplanId" [attr.aria-pressed]="selectedPlanId() === projektplanId" data-testid="demo-load-projektplan" (click)="selectPlan(projektplanId)">
                 {{ 'plans.pilot' | t }}
               </button>
-              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === andenSeilbahnPlanId" data-testid="demo-load-anden" (click)="selectPlan(andenSeilbahnPlanId)">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === andenSeilbahnPlanId" [attr.aria-pressed]="selectedPlanId() === andenSeilbahnPlanId" data-testid="demo-load-anden" (click)="selectPlan(andenSeilbahnPlanId)">
                 {{ 'plans.anden' | t }}
               </button>
-              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === roadmapPlanId" data-testid="demo-load-roadmap" (click)="selectPlan(roadmapPlanId)">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === roadmapPlanId" [attr.aria-pressed]="selectedPlanId() === roadmapPlanId" data-testid="demo-load-roadmap" (click)="selectPlan(roadmapPlanId)">
                 {{ 'plans.roadmap' | t }}
               </button>
-              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === unsupportedPlanId" data-testid="demo-load-unsupported" (click)="selectPlan(unsupportedPlanId)">
+              <button type="button" class="ws-plan-chip" [class.is-active]="selectedPlanId() === unsupportedPlanId" [attr.aria-pressed]="selectedPlanId() === unsupportedPlanId" data-testid="demo-load-unsupported" (click)="selectPlan(unsupportedPlanId)">
                 {{ 'plans.unsupported' | t }}
               </button>
             </div>
@@ -415,7 +450,8 @@
                 <input
                   type="checkbox"
                   data-testid="demo-readonly-toggle"
-                  [checked]="manualReadOnly()"
+                  [checked]="manualReadOnly() || isPlanAutoReadOnly()"
+                  [disabled]="isPlanAutoReadOnly()"
                   (change)="manualReadOnly.set($any($event.target).checked)"
                 />
                 <span>{{ 'sim.readOnly' | t }}</span>
@@ -462,6 +498,7 @@
                 <input
                   type="search"
                   class="ws-toolbar-search"
+                  [attr.aria-label]="'toolbar.searchPlaceholder' | t : { count: currentPlan.tasks.length }"
                   [placeholder]="'toolbar.searchPlaceholder' | t : { count: currentPlan.tasks.length }"
                   data-testid="ws-global-search"
                   [value]="filterService.searchQuery()"
@@ -469,16 +506,16 @@
                 />
 
                 <div class="ws-focus-group" role="group" [attr.aria-label]="'toolbar.focusAria' | t">
-                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'all'" (click)="filterService.datePreset.set('all')">
+                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'all'" [attr.aria-pressed]="filterService.datePreset() === 'all'" (click)="filterService.datePreset.set('all')">
                     {{ 'toolbar.focusAll' | t }}
                   </button>
-                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'today'" data-testid="ws-focus-today" (click)="filterService.datePreset.set('today')">
+                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'today'" [attr.aria-pressed]="filterService.datePreset() === 'today'" data-testid="ws-focus-today" (click)="filterService.datePreset.set('today')">
                     {{ 'toolbar.focusToday' | t }}
                   </button>
-                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'week'" data-testid="ws-focus-week" (click)="filterService.datePreset.set('week')">
+                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'week'" [attr.aria-pressed]="filterService.datePreset() === 'week'" data-testid="ws-focus-week" (click)="filterService.datePreset.set('week')">
                     {{ 'toolbar.focusWeek' | t }}
                   </button>
-                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'overdue'" data-testid="ws-focus-overdue" (click)="filterService.datePreset.set('overdue')">
+                  <button type="button" class="ws-focus-btn" [class.is-active]="filterService.datePreset() === 'overdue'" [attr.aria-pressed]="filterService.datePreset() === 'overdue'" data-testid="ws-focus-overdue" (click)="filterService.datePreset.set('overdue')">
                     {{ 'toolbar.focusOverdue' | t }}
                   </button>
                   @if (filterService.hasAnyActive()) {
@@ -492,6 +529,11 @@
                     </button>
                   }
                 </div>
+                @if (filterService.hasAnyActive()) {
+                  <span class="ws-pill ws-small" data-testid="ws-filter-match-count">
+                    {{ filterEval().visibleTasks.length - filterEval().dimmedMap.size }}/{{ currentPlan.tasks.length }}
+                  </span>
+                }
 
                 @for (chip of filterEval().activeChips; track chip.id) {
                   <button type="button" class="ws-active-chip" [class.is-exclusion]="chip.kind === 'exclusion'" (click)="chip.remove()">
@@ -513,6 +555,9 @@
                     <button
                       type="button"
                       class="ws-cluster-btn ws-cluster-select"
+                      aria-haspopup="true"
+                      [attr.aria-expanded]="showFiltersPopover()"
+                      aria-controls="ws-filters-popover"
                       [class.is-active]="filterEval().activeFilterCount > 0"
                       data-testid="ws-filters-btn"
                       (click)="showFiltersPopover.set(!showFiltersPopover()); showExclusionsPopover.set(false)"
@@ -524,7 +569,7 @@
                     </button>
 
                     @if (showFiltersPopover()) {
-                      <div class="ws-popover-panel" data-testid="ws-filters-popover">
+                      <div id="ws-filters-popover" class="ws-popover-panel" data-testid="ws-filters-popover">
                         <div class="ws-pop-section">
                           <strong>{{ 'toolbar.completedTasks' | t }}</strong>
                           <div class="ws-seg-group">
@@ -584,6 +629,9 @@
                     <button
                       type="button"
                       class="ws-cluster-btn ws-cluster-select"
+                      aria-haspopup="true"
+                      [attr.aria-expanded]="showExclusionsPopover()"
+                      aria-controls="ws-exclusions-popover"
                       [class.is-active-danger]="filterEval().activeExclusionCount > 0"
                       data-testid="ws-exclusions-btn"
                       (click)="showExclusionsPopover.set(!showExclusionsPopover()); showFiltersPopover.set(false)"
@@ -595,7 +643,7 @@
                     </button>
 
                     @if (showExclusionsPopover()) {
-                      <div class="ws-popover-panel" data-testid="ws-exclusions-popover">
+                      <div id="ws-exclusions-popover" class="ws-popover-panel" data-testid="ws-exclusions-popover">
                         @if (filterEval().conflictCount > 0) {
                           <div class="ws-badge ws-badge-warn">
                             ⚠ {{ 'toolbar.conflictCount' | t : { count: filterEval().conflictCount } }}
@@ -630,7 +678,12 @@
           </div>
         }
 
-        <div class="ws-view-host">
+        <div
+          id="ws-active-tabpanel"
+          role="tabpanel"
+          [attr.aria-labelledby]="'ws-tab-btn-' + activeView()"
+          class="ws-view-host"
+        >
           <!-- Keep Timeline mounted; inactive state keeps ngx-jantt's fixed right slide-over drawer active across views -->
           <div class="ws-gantt-layer" [class.is-inactive]="activeView() !== 'gantt'">
             <ngx-jantt
@@ -693,6 +746,7 @@
                   [plan]="currentPlan"
                   [readOnly]="effectiveReadOnly()"
                   (planChange)="onPlanChange($event)"
+                  (taskSelect)="openTaskFromWorkspace($event)"
                 />
               } @placeholder {
                 <p class="ws-muted" style="padding: 16px;">{{ 'placeholders.analytics' | t }}</p>
@@ -715,24 +769,22 @@
       </div>
     </main>
 
-    <!-- Non-blocking Floating Status Toasts (keep workspace height completely clean) -->
-    @if (state().statusMessage || interopNotice()) {
-      <div class="ws-toast-stack" aria-live="polite">
-        @if (interopNotice(); as notice) {
-          <div class="ws-toast" [class.is-sticky]="notice.sticky" role="status" data-testid="ws-interop-notice">
-            <span>{{ notice.text }}</span>
+    <!-- Permanently mounted live region so assistive tech reliably announces toasts -->
+    <div class="ws-toast-stack" aria-live="polite" aria-atomic="false">
+      @if (interopNotice(); as notice) {
+        <div class="ws-toast" [class.is-sticky]="notice.sticky" role="status" data-testid="ws-interop-notice">
+          <span>{{ notice.text }}</span>
+        </div>
+      }
+      <!-- A new element per message, so that its fade-out starts again -->
+      @for (message of [state().statusMessage]; track message) {
+        @if (message) {
+          <div class="ws-toast ws-toast-ok" role="status" data-testid="demo-status">
+            <span>✓ {{ message }}</span>
           </div>
         }
-        <!-- A new element per message, so that its fade-out starts again -->
-        @for (message of [state().statusMessage]; track message) {
-          @if (message) {
-            <div class="ws-toast ws-toast-ok" role="status" data-testid="demo-status">
-              <span>✓ {{ message }}</span>
-            </div>
-          }
-        }
-      </div>
-    }
+      }
+    </div>
 
     <!-- Command Palette (Ctrl+K) -->
     @if (showCommandPalette()) {
@@ -770,18 +822,19 @@
           class="ws-drawer-panel"
           role="dialog"
           aria-modal="true"
-          [attr.aria-label]="'quickAdd.ariaLabel' | t"
+          aria-labelledby="ws-quick-task-title"
+          wsModalFocusTrap
           data-testid="ws-quick-task-modal"
           (click)="$event.stopPropagation()"
           (submit)="submitQuickTask($event)"
         >
-          <header class="ws-drawer-head">
+          <div class="ws-drawer-head">
             <div>
               <span class="ws-small ws-muted">{{ 'quickAdd.overline' | t }}</span>
-              <h3>{{ 'quickAdd.title' | t }}</h3>
+              <h2 id="ws-quick-task-title">{{ 'quickAdd.title' | t }}</h2>
             </div>
-            <button type="button" class="ngx-jantt-drawer-close" [attr.aria-label]="'common.close' | t" (click)="quickCreateStatus.set(null)">✕</button>
-          </header>
+            <button type="button" class="ngx-jantt-drawer-close" [attr.aria-label]="'common.close' | t" (click)="quickCreateStatus.set(null)"><span aria-hidden="true">✕</span></button>
+          </div>
           <div class="ws-drawer-body">
             @if (state().error; as error) {
               <div class="ws-banner ws-banner-error" role="alert" data-testid="ws-quick-task-error">{{ error }}</div>
@@ -801,7 +854,7 @@
             <div class="ws-modal-row-2">
               <label class="ws-modal-field">
                 <span class="ws-small"><strong>{{ 'quickAdd.startDate' | t }}</strong></span>
-                <input type="date" required class="ws-search-input" [value]="quickTaskStart()" (change)="quickTaskStart.set($any($event.target).value)" />
+                <input type="date" required class="ws-search-input" [value]="quickTaskStart()" (change)="onQuickStartChange($any($event.target).value)" />
               </label>
               <label class="ws-modal-field">
                 <span class="ws-small"><strong>{{ 'quickAdd.endDate' | t }}</strong></span>

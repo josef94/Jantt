@@ -139,7 +139,7 @@ export class LocalTestPlanStore implements PlanPersistenceAdapter {
       const simulatedRemote = structuredClone(current);
       simulatedRemote.revision = Math.max(current.revision, expectedRevision) + 1;
       if (simulatedRemote.tasks.length > 0) {
-        const suffix = ' (Server-Update)';
+        const suffix = ' (Server Update)';
         if (!simulatedRemote.tasks[0].title.endsWith(suffix)) {
           simulatedRemote.tasks[0].title = `${simulatedRemote.tasks[0].title}${suffix}`;
         }

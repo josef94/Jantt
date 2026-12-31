@@ -139,7 +139,9 @@ export const en: Shape<AppMessages> = {
     importSuccess_one: 'Imported from “{filename}” ({count} task).',
     importFailed: 'Import failed: {error}',
     sharedSnapshotNotice:
-      'Shared URL snapshot (#data=) opened in read-only mode — local storage remains unchanged.'
+      'Shared URL snapshot (#data=) opened in read-only mode — local storage remains unchanged.',
+    sharedSnapshotInvalid: 'Shared URL snapshot (#data=) could not be read and was ignored.',
+    exportFailed: 'Export failed: {error}'
   },
   placeholders: {
     json: 'Loading JSON editor…',
@@ -182,7 +184,7 @@ export const en: Shape<AppMessages> = {
     onHold: 'On hold',
     onHoldShort: 'ON HOLD',
     attentionNeeded: 'Attention needed',
-    attentionNeededShort: 'REVIEW',
+    attentionNeededShort: 'ATTENTION',
     blocked: 'Blocked',
     blockedShort: 'BLOCKED',
     submitted: 'Review',
@@ -538,6 +540,7 @@ export const en: Shape<AppMessages> = {
     tasksCountShort_one: '{count} task',
     emptyList: 'No matching notes found.',
     savedStatus: '✓ Saved',
+    savingStatus: 'Saving…',
     timestampBtn: 'Timestamp',
     pinned: 'Pinned',
     pin: 'Pin',

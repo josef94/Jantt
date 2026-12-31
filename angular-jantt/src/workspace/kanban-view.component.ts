@@ -64,14 +64,21 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
               <button
                 type="button"
                 class="kb-sort-dir-btn"
+                [attr.aria-label]="('kanban.sortDirTitle' | t) + ': ' + (rule.dir === 'asc' ? 'ASC' : 'DESC')"
                 [title]="'kanban.sortDirTitle' | t"
                 (click)="toggleSortDir(i)"
               >
-                {{ rule.dir === 'asc' ? '↑' : '↓' }}
+                <span aria-hidden="true">{{ rule.dir === 'asc' ? '↑' : '↓' }}</span>
               </button>
               @if (sortRules().length > 1) {
-                <button type="button" class="kb-sort-del-btn" [title]="'kanban.sortRemoveTitle' | t" (click)="removeSortRule(i)">
-                  ×
+                <button
+                  type="button"
+                  class="kb-sort-del-btn"
+                  [attr.aria-label]="'kanban.sortRemoveTitle' | t"
+                  [title]="'kanban.sortRemoveTitle' | t"
+                  (click)="removeSortRule(i)"
+                >
+                  <span aria-hidden="true">×</span>
                 </button>
               }
             </div>
@@ -128,7 +135,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
             (dragleave)="onDragLeave($event, col.id)"
             (drop)="onDrop($event, col.id)"
           >
-            <header class="kb-col-head">
+            <div class="kb-col-head">
               <div class="kb-col-title-wrap">
                 <span class="ws-dot" [style.background]="col.accent"></span>
                 <span class="kb-col-title">{{ colKeys.shortKey | t }}</span>
@@ -148,15 +155,16 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                   <button
                     type="button"
                     class="kb-quick-add-btn"
+                    [attr.aria-label]="('kanban.addInColTitle' | t) + ': ' + (colKeys.labelKey | t)"
                     [title]="'kanban.addInColTitle' | t"
                     [attr.data-testid]="'kanban-add-' + col.id"
                     (click)="quickAdd.emit(col.id)"
                   >
-                    +
+                    <span aria-hidden="true">+</span>
                   </button>
                 }
               </div>
-            </header>
+            </div>
 
             <div class="kb-cards">
               @if (dragOverStatus() === col.id) {
@@ -196,11 +204,12 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                       <button
                         type="button"
                         class="kb-open-btn"
+                        [attr.aria-label]="('kanban.openDetailsTitle' | t) + ': ' + task.title"
                         [title]="'kanban.openDetailsTitle' | t"
                         [attr.data-testid]="'kanban-open-' + task.id"
                         (click)="taskSelect.emit(task.id)"
                       >
-                        ›
+                        <span aria-hidden="true">›</span>
                       </button>
                     </div>
                   </div>
@@ -212,6 +221,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                       <input
                         type="text"
                         class="kb-inline-title-input"
+                        [attr.aria-label]="'kanban.renameTitle' | t"
                         [value]="inlineTitleDraft()"
                         (input)="inlineTitleDraft.set($any($event.target).value)"
                         (keydown.enter)="commitInlineTitle(task)"
@@ -271,6 +281,7 @@ const SORT_FIELD_KEYS: Record<SortField, MessageKey> = {
                     <select
                       class="ws-select-sm kb-status-select"
                       [id]="'kanban-status-' + task.id"
+                      [attr.aria-label]="task.title"
                       [disabled]="readOnly()"
                       [style.--status-accent]="statusDef.accent"
                       [value]="statusDef.id"
@@ -421,7 +432,9 @@ export class KanbanViewComponent {
       String(current)
     );
     if (inputVal === null) return;
-    const parsed = Math.max(0, Math.min(99, Math.round(Number(inputVal) || 0)));
+    const trimmed = inputVal.trim();
+    if (!/^\d+$/.test(trimmed)) return;
+    const parsed = Math.max(0, Math.min(99, Number.parseInt(trimmed, 10)));
     const draft = structuredClone(this.plan());
     const meta = draft.meta as Record<string, unknown>;
     const limits = { ...((meta['kanbanWipLimits'] as Record<string, number>) ?? {}) };

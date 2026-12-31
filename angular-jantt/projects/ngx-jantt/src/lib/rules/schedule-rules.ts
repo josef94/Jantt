@@ -26,6 +26,8 @@ export interface RuleMessages {
   invalidTaskDate: (taskLabel: string, start: string, end: string) => string;
   invalidDateRange: (taskLabel: string, start: string, end: string) => string;
   invalidMetaEnd: (value: string) => string;
+  invalidMetaStart: (value: string) => string;
+  invalidMetaRange: (start: string, end: string) => string;
   duplicateOrMissingLinkId: (linkId: string) => string;
   selfDependency: (taskId: string) => string;
   missingPredecessor: (source: string, target: string) => string;
@@ -64,6 +66,9 @@ const RULE_MESSAGES_DE: RuleMessages = {
   invalidDateRange: (taskLabel, start, end) =>
     `Enddatum (${end}) liegt vor Startdatum (${start}) bei Aufgabe "${taskLabel}".`,
   invalidMetaEnd: (value) => `Ungültiges Projektenddatum in meta.end: "${value}".`,
+  invalidMetaStart: (value) => `Ungültiges Projektstartdatum in meta.start: "${value}".`,
+  invalidMetaRange: (start, end) =>
+    `Projektenddatum (${end}) liegt vor Projektstartdatum (${start}).`,
   duplicateOrMissingLinkId: (linkId) => `Doppelte oder fehlende Link-ID "${linkId}".`,
   selfDependency: (taskId) => `Aufgabe "${taskId}" darf nicht von sich selbst abhängen.`,
   missingPredecessor: (source, target) =>
@@ -111,6 +116,9 @@ const RULE_MESSAGES_EN: RuleMessages = {
   invalidDateRange: (taskLabel, start, end) =>
     `End date (${end}) is before start date (${start}) on task "${taskLabel}".`,
   invalidMetaEnd: (value) => `Invalid project end date in meta.end: "${value}".`,
+  invalidMetaStart: (value) => `Invalid project start date in meta.start: "${value}".`,
+  invalidMetaRange: (start, end) =>
+    `Project end date (${end}) is before project start date (${start}).`,
   duplicateOrMissingLinkId: (linkId) => `Duplicate or missing link ID "${linkId}".`,
   selfDependency: (taskId) => `Task "${taskId}" cannot depend on itself.`,
   missingPredecessor: (source, target) =>
@@ -205,6 +213,10 @@ export function inspectPlanSupport(
   const reasons: string[] = [];
 
   if (plan.meta?.calendar || plan.meta?.useWorkingDays === true) {
+    reasons.push(msg.unsupportedCalendar);
+  }
+  const planCalendars = (plan as Record<string, unknown>)['calendars'];
+  if (planCalendars && typeof planCalendars === 'object' && Object.keys(planCalendars).length > 0) {
     reasons.push(msg.unsupportedCalendar);
   }
 
@@ -676,7 +688,18 @@ export function checkProject(
     }
   }
 
-  // 2. Validate meta.end if present
+  // 2. Validate meta.start & meta.end if present
+  const metaStartStr = clonedCandidate.meta?.start;
+  let metaStartDay: number | null = null;
+  if (metaStartStr !== undefined && metaStartStr !== null && metaStartStr !== '') {
+    metaStartDay = parseIsoEpochDay(metaStartStr);
+    if (metaStartDay === null) {
+      issues.push({
+        code: 'INVALID_DATE',
+        message: msg.invalidMetaStart(String(metaStartStr))
+      });
+    }
+  }
   const metaEndStr = clonedCandidate.meta?.end;
   let metaEndDay: number | null = null;
   if (metaEndStr !== undefined && metaEndStr !== null && metaEndStr !== '') {
@@ -688,11 +711,17 @@ export function checkProject(
       });
     }
   }
+  if (metaStartDay !== null && metaEndDay !== null && metaEndDay < metaStartDay) {
+    issues.push({
+      code: 'INVALID_DATE_RANGE',
+      message: msg.invalidMetaRange(String(metaStartStr), String(metaEndStr))
+    });
+  }
 
   // 3. Validate links
   const seenLinkIds = new Set<string>();
   for (const link of links) {
-    if (!link.id || seenLinkIds.has(link.id)) {
+    if (!link.id || link.id.trim().length === 0 || seenLinkIds.has(link.id)) {
       issues.push({
         code: 'DUPLICATE_LINK_ID',
         message: msg.duplicateOrMissingLinkId(link.id),

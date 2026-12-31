@@ -311,7 +311,7 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
 
     await page.getByTestId('ws-theme-select').selectOption('dark');
     await page.locator('.jantt-task-bar[data-task-id="A"]').hover();
-    await expect(page.locator('.jantt-hover-card')).toHaveCSS('color', 'rgb(241, 245, 249)');
+    await expect(page.locator('.jantt-hover-card')).toHaveCSS('color', 'rgb(241, 243, 246)');
   });
 
   test('D11. Schmales Fenster: Projekttitel und Zoom-Knöpfe werden nicht verdeckt', async ({ page }) => {
@@ -454,8 +454,8 @@ test.describe('Demo-Anwendung mit lokalem Testadapter (simuliert)', () => {
     await expect(page.locator('html')).toHaveAttribute('data-density', 'comfortable');
     await expect(page.locator('ngx-jantt')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('ngx-jantt')).toHaveAttribute('data-density', 'comfortable');
-    await expect(page.locator('.ws-navbar')).toHaveCSS('background-color', 'rgb(15, 23, 42)');
-    await expect(page.locator('.ws-cluster-btn').first()).toHaveCSS('color', 'rgb(241, 245, 249)');
+    await expect(page.locator('.ws-navbar')).toHaveCSS('background-color', 'rgb(27, 30, 34)');
+    await expect(page.locator('.ws-cluster-btn').first()).toHaveCSS('color', 'rgb(241, 243, 246)');
 
     // Switch back to German (AT)
     await page.getByTestId('ws-lang-select').selectOption('de-AT');

@@ -133,4 +133,32 @@ describe('change-pipeline (A5)', () => {
     expect('estimatedCost' in saved).toBe(false);
     expect(saved.fields?.['customTag']).toBe('keep-me');
   });
+
+  it('beachtet autoResolve: false beim Chart-Commit und Dialog-Speichern (kein stilles Nachschieben)', () => {
+    const confirmed = structuredClone(DEMO_MONTAGE_PLAN);
+    const draftJantt = toJantt(confirmed);
+    draftJantt.tasks[0].start = '2027-01-12';
+    draftJantt.tasks[0].end = '2027-01-15';
+
+    const commitOutcome = processChartCommit(draftJantt, confirmed, undefined, {
+      autoResolve: false,
+      locale: 'en'
+    });
+    expect(commitOutcome.ok).toBe(false);
+    expect(commitOutcome.previewDrifted).toBe(false);
+    expect(commitOutcome.failure?.code).toBe('DEPENDENCY_VIOLATED');
+
+    const dialogOutcome = processDialogSave(
+      {
+        mode: 'edit',
+        task: { ...confirmed.tasks[0], start: '2027-01-12', end: '2027-01-15' },
+        predecessorIds: []
+      },
+      confirmed,
+      undefined,
+      { autoResolve: false, locale: 'en' }
+    );
+    expect(dialogOutcome.ok).toBe(false);
+    expect(dialogOutcome.failure?.code).toBe('DEPENDENCY_VIOLATED');
+  });
 });

@@ -13,7 +13,7 @@ import {
   type ProjectTask
 } from './contracts/project-plan';
 import { provideJanttLocale, provideJanttStrings } from './i18n/providers';
-import { provideJanttTheme, type JanttDensity, type JanttThemeConfig } from './theme/theme';
+import { JanttThemeService, provideJanttTheme, type JanttDensity, type JanttThemeConfig } from './theme/theme';
 
 @Component({
   standalone: true,
@@ -684,5 +684,65 @@ describe('NgxJanttComponent (DI i18n & external theming)', () => {
     expect(hostEl.dataset['ngxJanttTokens']).toBe('true');
     expect(hostEl.getAttribute('data-theme')).toBe('light');
     expect(hostEl.style.getPropertyValue('--jantt-bg')).toBe('');
+  });
+
+  it('setzt data-ngx-jantt-brand bei JanttThemeService.setBrandColor() und entfernt es beim Zurücksetzen', async () => {
+    await TestBed.configureTestingModule({}).compileComponents();
+    const service = TestBed.inject(JanttThemeService);
+    service.setBrandColor('#008b8b');
+    TestBed.flushEffects();
+    expect(document.documentElement.style.getPropertyValue('--ds-brand')).toBe('#008b8b');
+    expect(document.documentElement.getAttribute('data-ngx-jantt-brand')).toBe('true');
+
+    service.setBrandColor(null);
+    TestBed.flushEffects();
+    expect(document.documentElement.style.getPropertyValue('--ds-brand')).toBe('');
+    expect(document.documentElement.getAttribute('data-ngx-jantt-brand')).toBeNull();
+  });
+
+  it('schließt Dialog im Lesemodus per Escape auch nach Klick auf nicht-fokussierbare Fläche und bereinigt gelöschte Vorgänger', async () => {
+    await TestBed.configureTestingModule({
+      imports: [TestHostComponent]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.componentInstance.readOnly.set(true);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const cmp = fixture.debugElement.children[0].componentInstance as NgxJanttComponent;
+    cmp.openTask('B');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeTruthy();
+
+    // Simulate click leaving activeElement on document.body
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ngx-jantt-dialog"]')).toBeNull();
+
+    // Switch back to editable mode, open task C with predecessor B, externally delete B -> saving C succeeds
+    fixture.componentInstance.readOnly.set(false);
+    fixture.detectChanges();
+    cmp.openTask('C');
+    fixture.detectChanges();
+
+    const titleInput = el.querySelector<HTMLInputElement>('[data-testid="ngx-jantt-input-title"]')!;
+    titleInput.value = 'Endabnahme aktualisiert';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const withoutB = structuredClone(DEMO_MONTAGE_PLAN);
+    withoutB.tasks = withoutB.tasks.filter((t) => t.id !== 'B');
+    withoutB.links = withoutB.links.filter((l) => l.source !== 'B' && l.target !== 'B');
+    fixture.componentInstance.plan.set(withoutB);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="ngx-jantt-dialog-save"]')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.failures.length).toBe(0);
+    expect(fixture.componentInstance.plan().tasks.find((t) => t.id === 'C')?.title).toBe(
+      'Endabnahme aktualisiert'
+    );
   });
 });

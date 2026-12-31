@@ -8,10 +8,14 @@
 .ws-note-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 20px; background: var(--jantt-surface); border-bottom: 1px solid var(--jantt-border); }
 .ws-note-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .ws-note-sheet { width: 100%; max-width: 840px; margin: 20px auto; padding: 20px 24px; border-radius: var(--ds-radius, 0); border: 1px solid var(--jantt-border); background: var(--jantt-surface); display: flex; flex-direction: column; gap: 14px; }
-.ws-note-title-input { border: none; border-bottom: 1px solid var(--jantt-border); padding-bottom: 8px; background: transparent; color: var(--jantt-text); font: var(--ds-text-heading-page); outline: none; width: 100%; }
+.ws-note-title-input { border: none; border-bottom: 1px solid var(--jantt-border); padding-bottom: 8px; background: transparent; color: var(--jantt-text); font: var(--ds-text-heading-page); width: 100%; }
+.ws-note-title-input:focus-visible,.ws-tag-input:focus-visible{outline:var(--ds-focus-width,2px) solid var(--ds-color-focus);outline-offset:2px}
 .ws-note-timestamps { display: flex; align-items: center; gap: 10px; }
 .ws-note-tags-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border: 1px solid var(--jantt-border); border-radius: var(--ds-radius, 0); background: var(--jantt-surface-solid); }
-.ws-tag-input { border: none; background: transparent; color: var(--jantt-text); font-size: 12px; outline: none; min-width: 160px; }
+.ws-tag-input { border: none; background: transparent; color: var(--jantt-text); font-size: 12px; min-width: 160px; }
+.ws-note-item-row { display: flex; align-items: stretch; gap: 4px; }
+.ws-note-select-btn { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.ws-note-toolbar .ws-btn.is-active { background: var(--jantt-accent); border-color: var(--jantt-accent); color: var(--jantt-accent-contrast); }
 .ws-tag-remove { border: none; background: transparent; color: inherit; cursor: pointer; font-weight: 700; padding: 0 2px; }
 .ws-note-editor-wrap { position: relative; }
 .ws-mention-popup { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 20; min-width: 240px; border-radius: var(--ds-radius, 0); border: 1px solid var(--jantt-border); background: var(--ds-color-bg-raised); box-shadow: var(--ds-shadow-raised); display: flex; flex-direction: column; }

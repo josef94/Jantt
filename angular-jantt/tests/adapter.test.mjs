@@ -198,3 +198,40 @@ test('A1.7 Kleingeschriebene Link-Typen (ss, fs) bleiben im Round-Trip erhalten 
   assert.equal(back.links.find((l) => l.id === 'L2')?.type, 'FS');
 });
 
+test('A1.8 fromJantt löscht explizit geleerte Felder und liefert englische Fehlermeldungen bei locale: en', () => {
+  const plan = samplePlan();
+  const jantt = toJantt(plan, { locale: 'en' });
+  jantt.tasks[0].assignee = '';
+  jantt.tasks[0].notes = null;
+  jantt.tasks[0].color = '';
+  jantt.tasks[0].role = '';
+
+  const updated = fromJantt(jantt, plan, undefined, { locale: 'en' });
+  assert.equal('assignee' in updated.tasks[0], false);
+  assert.equal('notes' in updated.tasks[0], false);
+  assert.equal('color' in updated.tasks[0], false);
+  assert.equal('role' in updated.tasks[0], false);
+
+  const dup = structuredClone(jantt);
+  dup.tasks.push({ ...dup.tasks[0] });
+  assert.throws(
+    () => fromJantt(dup, plan, undefined, { locale: 'en' }),
+    (err) => err instanceof AdapterMappingError && /duplicate task ID/i.test(err.message)
+  );
+});
+
+test('A1.9 toJantt nutzt bei locale: en "General" statt "Allgemein" als Fallback-Kategorie', () => {
+  const minimal = {
+    id: 'p-en',
+    revision: 1,
+    meta: { title: 'EN', end: '2027-01-29' },
+    tasks: [{ id: 'A', title: 'A', start: '2027-01-10', end: '2027-01-11' }],
+    links: []
+  };
+  const janttEn = toJantt(minimal, { locale: 'en' });
+  const catValues = Object.values(janttEn.categories);
+  assert.equal(catValues[0]?.label, 'General');
+  const janttDe = toJantt(minimal, { locale: 'de' });
+  assert.equal(Object.values(janttDe.categories)[0]?.label, 'Allgemein');
+});
+

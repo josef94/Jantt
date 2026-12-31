@@ -174,8 +174,10 @@ export class JanttThemeService {
       const brand = this.brandColorState();
       if (brand) {
         this.root.style.setProperty('--ds-brand', brand);
+        this.root.setAttribute('data-ngx-jantt-brand', 'true');
       } else {
         this.root.style.removeProperty('--ds-brand');
+        this.root.removeAttribute('data-ngx-jantt-brand');
       }
     });
   }

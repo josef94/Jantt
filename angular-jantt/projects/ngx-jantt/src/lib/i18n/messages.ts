@@ -25,6 +25,9 @@ export interface NgxJanttLabels {
   close: string;
   save: string;
   titleRequiredError: string;
+  invalidDateRangeError: string;
+  negativeBudgetError: string;
+  readOnlyTaskTitle: string;
 
   // Dialog fields & options
   titleLabel: string;
@@ -88,6 +91,9 @@ export const JANTT_LABELS_DE: NgxJanttLabels = {
   close: 'Schließen',
   save: 'Speichern',
   titleRequiredError: 'Bitte einen Titel für die Aufgabe angeben.',
+  invalidDateRangeError: 'Das Enddatum darf nicht vor dem Startdatum liegen.',
+  negativeBudgetError: 'Das Planbudget darf nicht negativ sein.',
+  readOnlyTaskTitle: 'Aufgabendetails',
 
   titleLabel: 'Aufgabentitel',
   startDateLabel: 'Startdatum',
@@ -116,7 +122,7 @@ export const JANTT_LABELS_DE: NgxJanttLabels = {
   colorCategoryFallback: 'Kategoriefarbe',
   colorReset: 'Zurücksetzen',
   colorAriaPrefix: 'Farbe',
-  predecessorsLabel: 'Vorgänger (Ende-Anfang',
+  predecessorsLabel: 'Vorgänger (Ende-Anfang)',
   noOtherTasks: 'Keine weiteren Aufgaben vorhanden.',
   lockedCheckboxLabel: 'Termin gesperrt (darf nicht automatisch verschoben werden)',
   lockedPermissionNote: '– nur mit Sperrberechtigung änderbar',
@@ -151,6 +157,9 @@ export const JANTT_LABELS_EN: NgxJanttLabels = {
   close: 'Close',
   save: 'Save',
   titleRequiredError: 'Please enter a title for the task.',
+  invalidDateRangeError: 'End date cannot be before start date.',
+  negativeBudgetError: 'Planned budget cannot be negative.',
+  readOnlyTaskTitle: 'Task details',
 
   titleLabel: 'Task title',
   startDateLabel: 'Start date',
@@ -179,7 +188,7 @@ export const JANTT_LABELS_EN: NgxJanttLabels = {
   colorCategoryFallback: 'Category color',
   colorReset: 'Reset',
   colorAriaPrefix: 'Color',
-  predecessorsLabel: 'Predecessors (Finish-to-Start',
+  predecessorsLabel: 'Predecessors (Finish-to-Start)',
   noOtherTasks: 'No other tasks available.',
   lockedCheckboxLabel: 'Schedule locked (cannot be shifted automatically)',
   lockedPermissionNote: '– requires lock permission to change',

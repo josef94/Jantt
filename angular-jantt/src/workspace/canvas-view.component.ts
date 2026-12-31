@@ -87,13 +87,19 @@ interface BarRect {
         <canvas
           #mainCanvas
           class="ws-main-canvas"
+          tabindex="0"
+          role="application"
+          [attr.aria-label]="'canvas.badge' | t"
           (pointerdown)="onCanvasPointerDown($event)"
           (pointermove)="onCanvasPointerMove($event)"
           (pointerup)="onCanvasPointerUp($event)"
           (pointercancel)="onCanvasPointerUp($event)"
           (pointerleave)="hoveredBar.set(null)"
+          (keydown)="onCanvasKeydown($event)"
           (wheel)="onCanvasWheel($event)"
-        ></canvas>
+        >
+          {{ 'canvas.hint' | t : { count: evalResult().visibleTasks.length } }}
+        </canvas>
 
         @if (hoveredBar(); as hb) {
           <div
@@ -172,6 +178,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
   private isRadarDragging = false;
   private radarAbort: AbortController | null = null;
   private lastPlanId = '';
+  private focusedTaskIndex = -1;
 
   protected readonly criticalResult = computed<CriticalPathResult | null>(() => {
     try {
@@ -266,11 +273,53 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
 
   jumpToday(): void {
     const today = this.filterService.referenceDate();
-    const { minDate } = this.horizon();
-    const offsetDays = diffDays(minDate, today);
+    const { minDate, maxDate } = this.horizon();
+    const targetDate = today < minDate || today > maxDate ? minDate : today;
+    const offsetDays = diffDays(minDate, targetDate);
     const vpWidth = this.viewportRef()?.nativeElement.clientWidth ?? 900;
-    this.scrollX.set(offsetDays * this.dayWidth() - vpWidth / 3);
+    this.panTo(offsetDays * this.dayWidth() - vpWidth / 3, this.scrollY());
     this.scheduleDraw();
+  }
+
+  onCanvasKeydown(ev: KeyboardEvent): void {
+    const tasks = this.evalResult().visibleTasks;
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      this.panTo(this.scrollX() + 64, this.scrollY());
+    } else if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      this.panTo(this.scrollX() - 64, this.scrollY());
+    } else if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      this.panTo(this.scrollX(), this.scrollY() + rowH);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      this.panTo(this.scrollX(), this.scrollY() - rowH);
+    } else if (ev.key === '+' || ev.key === '=') {
+      ev.preventDefault();
+      this.zoomBy(1.25);
+    } else if (ev.key === '-') {
+      ev.preventDefault();
+      this.zoomBy(0.8);
+    } else if (ev.key === '0') {
+      ev.preventDefault();
+      this.fitHorizon();
+    } else if (ev.key === ']' && tasks.length > 0) {
+      ev.preventDefault();
+      this.focusedTaskIndex = (this.focusedTaskIndex + 1) % tasks.length;
+      this.hoveredBar.set(this.barRects[this.focusedTaskIndex] ?? null);
+    } else if (ev.key === '[' && tasks.length > 0) {
+      ev.preventDefault();
+      this.focusedTaskIndex = (this.focusedTaskIndex - 1 + tasks.length) % tasks.length;
+      this.hoveredBar.set(this.barRects[this.focusedTaskIndex] ?? null);
+    } else if (ev.key === 'Enter' && tasks.length > 0) {
+      const idx = this.focusedTaskIndex >= 0 ? this.focusedTaskIndex : 0;
+      const target = tasks[idx];
+      if (target) {
+        ev.preventDefault();
+        this.taskSelect.emit(target.id);
+      }
+    }
   }
 
   onCanvasPointerDown(ev: PointerEvent): void {
@@ -387,8 +436,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
     if (!radar || !vp) return;
     const rect = radar.getBoundingClientRect();
     const fracX = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const fracY = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
     const totalW = this.horizon().spanDays * this.dayWidth();
-    this.scrollX.set(fracX * totalW - vp.clientWidth / 2);
+    const totalH = headerH + 24 + this.evalResult().visibleTasks.length * rowH;
+    this.panTo(fracX * totalW - vp.clientWidth / 2, fracY * totalH - vp.clientHeight / 2);
   }
 
   private scheduleDraw(): void {
@@ -499,9 +550,10 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       if (!src || !dst) continue;
       if (Math.max(src.y, dst.y) < headerH - 20 || Math.min(src.y, dst.y) > height + 20) continue;
 
-      const x1 = src.x + src.w;
+      const linkType = (link.type || 'FS').toUpperCase();
+      const x1 = linkType === 'SS' || linkType === 'SF' ? src.x : src.x + src.w;
       const y1 = src.y + src.h / 2;
-      const x2 = dst.x;
+      const x2 = linkType === 'FF' || linkType === 'SF' ? dst.x + dst.w : dst.x;
       const y2 = dst.y + dst.h / 2;
       const isCritLink = this.showCriticalPath() && src.critical && dst.critical;
 
@@ -543,7 +595,7 @@ export class CanvasViewComponent implements AfterViewInit, OnDestroy {
       ctx.save();
       ctx.globalAlpha = r.dimmed ? 0.3 : 1;
 
-      const isMilestone = r.task.start === r.task.end && Boolean(r.task['locked']);
+      const isMilestone = Boolean(r.task['milestone']);
       if (isMilestone) {
         const cx = r.x + Math.min(r.w / 2, 8);
         const cy = r.y + r.h / 2;

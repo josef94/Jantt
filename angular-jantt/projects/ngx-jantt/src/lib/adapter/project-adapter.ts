@@ -1,4 +1,5 @@
 import type { CategoriesMap, DependencyItem, DependencyObject, JanttData, Task } from '@jantt/core';
+import type { JanttLocale } from '../i18n/messages';
 import type {
   AdapterConversionResult,
   CreateLinkIdFn,
@@ -8,6 +9,50 @@ import type {
   ProjectPlan,
   ProjectTask
 } from '../contracts/project-plan';
+
+export interface AdapterOptions {
+  locale?: JanttLocale;
+}
+
+interface AdapterMessages {
+  defaultCategory: string;
+  emptyPredecessor: (targetTaskId: string) => string;
+  missingObjectPredId: (targetTaskId: string) => string;
+  invalidDependency: (targetTaskId: string) => string;
+  missingTasksArray: string;
+  missingTaskId: string;
+  duplicateTaskId: (taskId: string) => string;
+  ambiguousLink: (source: string, target: string) => string;
+  invalidGeneratedLinkId: (linkId: string) => string;
+}
+
+const ADAPTER_MESSAGES_EN: AdapterMessages = {
+  defaultCategory: 'General',
+  emptyPredecessor: (id) => `Empty predecessor entry on task "${id}".`,
+  missingObjectPredId: (id) => `Dependency object without a valid predecessor ID on task "${id}".`,
+  invalidDependency: (id) => `Unrecognized dependency entry on task "${id}".`,
+  missingTasksArray: 'Invalid Jantt data: task list is missing.',
+  missingTaskId: 'Task without a unique string ID in Jantt data.',
+  duplicateTaskId: (id) => `Ambiguous duplicate task ID "${id}" during conversion.`,
+  ambiguousLink: (s, t) => `Ambiguous link mapping between "${s}" and "${t}".`,
+  invalidGeneratedLinkId: (id) => `Link ID "${id}" is empty or already in use.`
+};
+
+const ADAPTER_MESSAGES_DE: AdapterMessages = {
+  defaultCategory: 'Allgemein',
+  emptyPredecessor: (id) => `Leere Vorgänger-Angabe bei Aufgabe "${id}".`,
+  missingObjectPredId: (id) => `Beziehungsobjekt ohne gültige Vorgänger-ID bei Aufgabe "${id}".`,
+  invalidDependency: (id) => `Nicht zuordenbare Abhängigkeit bei Aufgabe "${id}".`,
+  missingTasksArray: 'Ungültige Jantt-Daten: Aufgabenliste fehlt.',
+  missingTaskId: 'Aufgabe ohne eindeutige String-ID in den Jantt-Daten.',
+  duplicateTaskId: (id) => `Mehrdeutige doppelte Aufgaben-ID "${id}" bei der Rückumwandlung.`,
+  ambiguousLink: (s, t) => `Mehrdeutige Link-Zuordnung zwischen "${s}" und "${t}".`,
+  invalidGeneratedLinkId: (id) => `Link-ID "${id}" ist leer oder bereits vergeben.`
+};
+
+function getAdapterMessages(locale: JanttLocale = 'en'): AdapterMessages {
+  return locale === 'de' ? ADAPTER_MESSAGES_DE : ADAPTER_MESSAGES_EN;
+}
 
 const INTERNAL_DEFAULT_CATEGORY = '__ngx_default_cat__';
 const VALID_LINK_TYPES = new Set(['FS', 'SS', 'FF', 'SF']);
@@ -50,7 +95,8 @@ export function defaultCreateLinkId(
  * Converts a domain `ProjectPlan` into a working-copy `JanttData` structure.
  * Input data is never mutated, and missing domain categories use an internal sentinel so round-trips remain lossless.
  */
-export function toJantt(plan: ProjectPlan): JanttData {
+export function toJantt(plan: ProjectPlan, options?: AdapterOptions): JanttData {
+  const msg = getAdapterMessages(options?.locale ?? 'en');
   const categories: CategoriesMap = {};
   if (plan.categories) {
     for (const [key, cat] of Object.entries(plan.categories)) {
@@ -141,7 +187,7 @@ export function toJantt(plan: ProjectPlan): JanttData {
   });
 
   if (needsDefaultCategory) {
-    categories[INTERNAL_DEFAULT_CATEGORY] = { label: 'Allgemein', color: '#3B82F6' };
+    categories[INTERNAL_DEFAULT_CATEGORY] = { label: msg.defaultCategory, color: '#3B82F6' };
   }
 
   return {
@@ -163,14 +209,15 @@ interface ParsedDependency {
 function parseSingleDependencyItem(
   item: unknown,
   knownTaskIds: ReadonlySet<string>,
-  targetTaskId: string
+  targetTaskId: string,
+  msg: AdapterMessages
 ): ParsedDependency {
   if (typeof item === 'string') {
     const trimmed = item.trim();
     if (!trimmed) {
       throw new AdapterMappingError(
         'AMBIGUOUS_MAPPING',
-        `Leere Vorgänger-Angabe bei Aufgabe "${targetTaskId}".`,
+        msg.emptyPredecessor(targetTaskId),
         [targetTaskId]
       );
     }
@@ -193,7 +240,7 @@ function parseSingleDependencyItem(
     if (typeof rawId !== 'string' || rawId.trim().length === 0) {
       throw new AdapterMappingError(
         'AMBIGUOUS_MAPPING',
-        `Beziehungsobjekt ohne gültige Vorgänger-ID bei Aufgabe "${targetTaskId}".`,
+        msg.missingObjectPredId(targetTaskId),
         [targetTaskId]
       );
     }
@@ -213,7 +260,7 @@ function parseSingleDependencyItem(
 
   throw new AdapterMappingError(
     'AMBIGUOUS_MAPPING',
-    `Nicht zuordenbare Abhängigkeit bei Aufgabe "${targetTaskId}".`,
+    msg.invalidDependency(targetTaskId),
     [targetTaskId]
   );
 }
@@ -221,7 +268,8 @@ function parseSingleDependencyItem(
 function parseDependsOn(
   raw: Task['dependsOn'],
   knownTaskIds: ReadonlySet<string>,
-  targetTaskId: string
+  targetTaskId: string,
+  msg: AdapterMessages
 ): ParsedDependency[] {
   if (raw === undefined || raw === null || raw === '') {
     return [];
@@ -234,14 +282,14 @@ function parseDependsOn(
       .split(/[;,]/)
       .map((part) => part.trim())
       .filter((part) => part.length > 0);
-    return parts.map((part) => parseSingleDependencyItem(part, knownTaskIds, targetTaskId));
+    return parts.map((part) => parseSingleDependencyItem(part, knownTaskIds, targetTaskId, msg));
   }
   if (Array.isArray(raw)) {
     return raw
       .filter((entry) => entry !== null && entry !== undefined && entry !== '')
-      .map((entry) => parseSingleDependencyItem(entry, knownTaskIds, targetTaskId));
+      .map((entry) => parseSingleDependencyItem(entry, knownTaskIds, targetTaskId, msg));
   }
-  return [parseSingleDependencyItem(raw, knownTaskIds, targetTaskId)];
+  return [parseSingleDependencyItem(raw, knownTaskIds, targetTaskId, msg)];
 }
 
 /**
@@ -252,10 +300,12 @@ function parseDependsOn(
 export function fromJantt(
   data: JanttData,
   previous: ProjectPlan,
-  createLinkId: CreateLinkIdFn = defaultCreateLinkId
+  createLinkId: CreateLinkIdFn = defaultCreateLinkId,
+  options?: AdapterOptions
 ): ProjectPlan {
+  const msg = getAdapterMessages(options?.locale ?? 'en');
   if (!data || !Array.isArray(data.tasks)) {
-    throw new AdapterMappingError('AMBIGUOUS_MAPPING', 'Ungültige Jantt-Daten: Aufgabenliste fehlt.');
+    throw new AdapterMappingError('AMBIGUOUS_MAPPING', msg.missingTasksArray);
   }
 
   const prevTaskById = new Map<string, ProjectTask>();
@@ -266,15 +316,12 @@ export function fromJantt(
   const seenTaskIds = new Set<string>();
   for (const rawTask of data.tasks) {
     if (!rawTask || typeof rawTask.id !== 'string' || rawTask.id.trim().length === 0) {
-      throw new AdapterMappingError(
-        'AMBIGUOUS_MAPPING',
-        'Aufgabe ohne eindeutige String-ID in den Jantt-Daten.'
-      );
+      throw new AdapterMappingError('AMBIGUOUS_MAPPING', msg.missingTaskId);
     }
     if (seenTaskIds.has(rawTask.id)) {
       throw new AdapterMappingError(
         'AMBIGUOUS_MAPPING',
-        `Mehrdeutige doppelte Aufgaben-ID "${rawTask.id}" bei der Rückumwandlung.`,
+        msg.duplicateTaskId(rawTask.id),
         [rawTask.id]
       );
     }
@@ -305,8 +352,12 @@ export function fromJantt(
     const domainCategory =
       rawCatKey && rawCatKey !== INTERNAL_DEFAULT_CATEGORY ? rawCatKey : prevTask?.category;
     const rawColor = janttTask['color'];
-    const resolvedColor =
-      typeof rawColor === 'string' && rawColor.trim().length > 0 ? rawColor : prevTask?.color;
+    const colorExplicitlyCleared = rawColor === null || rawColor === '';
+    const resolvedColor = colorExplicitlyCleared
+      ? undefined
+      : typeof rawColor === 'string' && rawColor.trim().length > 0
+        ? rawColor
+        : prevTask?.color;
 
     const {
       id,
@@ -341,9 +392,12 @@ export function fromJantt(
           }
         : undefined;
 
-    const roleValue =
-      typeof janttTask['role'] === 'string'
-        ? (janttTask['role'] as string)
+    const rawRole = janttTask['role'];
+    const roleExplicitlyCleared = rawRole === null || rawRole === '';
+    const roleValue = roleExplicitlyCleared
+      ? undefined
+      : typeof rawRole === 'string'
+        ? rawRole
         : prevTask?.role;
 
     const resultTask: ProjectTask = {
@@ -358,16 +412,20 @@ export function fromJantt(
     else delete resultTask.category;
 
     if (resolvedColor !== undefined) resultTask.color = resolvedColor;
+    else if (colorExplicitlyCleared) delete resultTask.color;
     if (locked !== undefined) resultTask.locked = locked;
     else if (prevTask?.locked !== undefined) resultTask.locked = prevTask.locked;
-    if (assignee !== undefined) resultTask.assignee = assignee;
+    if (assignee === null || assignee === '') delete resultTask.assignee;
+    else if (assignee !== undefined) resultTask.assignee = assignee;
     else if (prevTask?.assignee !== undefined) resultTask.assignee = prevTask.assignee;
     if (roleValue !== undefined) resultTask.role = roleValue;
+    else if (roleExplicitlyCleared) delete resultTask.role;
     if (progress !== undefined) resultTask.progress = progress;
     else if (prevTask?.progress !== undefined) resultTask.progress = prevTask.progress;
     if (milestone !== undefined) resultTask.milestone = milestone;
     else if (prevTask?.milestone !== undefined) resultTask.milestone = prevTask.milestone;
-    if (notes !== undefined) resultTask.notes = notes;
+    if (notes === null || notes === '') delete resultTask.notes;
+    else if (notes !== undefined) resultTask.notes = notes;
     else if (prevTask?.notes !== undefined) resultTask.notes = prevTask.notes;
     if (mergedFields !== undefined) resultTask.fields = mergedFields;
 
@@ -399,7 +457,7 @@ export function fromJantt(
   const seenEdgeSignatures = new Set<string>();
 
   for (const janttTask of data.tasks) {
-    const parsedDeps = parseDependsOn(janttTask.dependsOn, seenTaskIds, janttTask.id);
+    const parsedDeps = parseDependsOn(janttTask.dependsOn, seenTaskIds, janttTask.id, msg);
     for (const dep of parsedDeps) {
       const signature = `${dep.source}\u0000${janttTask.id}\u0000${dep.type}\u0000${dep.lagDays}`;
       if (seenEdgeSignatures.has(signature)) {
@@ -426,7 +484,7 @@ export function fromJantt(
         if (pairCandidates.length > 1) {
           throw new AdapterMappingError(
             'AMBIGUOUS_MAPPING',
-            `Mehrdeutige Link-Zuordnung zwischen "${dep.source}" und "${janttTask.id}".`,
+            msg.ambiguousLink(dep.source, janttTask.id),
             [dep.source, janttTask.id],
             pairCandidates.map((idx) => availablePrevLinks[idx].id)
           );
@@ -451,7 +509,7 @@ export function fromJantt(
         if (!newId || usedLinkIds.has(newId)) {
           throw new AdapterMappingError(
             'AMBIGUOUS_MAPPING',
-            `Link-ID "${newId}" ist leer oder bereits vergeben.`,
+            msg.invalidGeneratedLinkId(newId),
             [dep.source, janttTask.id]
           );
         }
@@ -506,10 +564,11 @@ export function fromJantt(
 export function tryFromJantt(
   data: JanttData,
   previous: ProjectPlan,
-  createLinkId: CreateLinkIdFn = defaultCreateLinkId
+  createLinkId: CreateLinkIdFn = defaultCreateLinkId,
+  options?: AdapterOptions
 ): AdapterConversionResult {
   try {
-    return { ok: true, plan: fromJantt(data, previous, createLinkId) };
+    return { ok: true, plan: fromJantt(data, previous, createLinkId, options) };
   } catch (error) {
     if (error instanceof AdapterMappingError) {
       return {

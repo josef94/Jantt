@@ -11,7 +11,8 @@
 }
 
 :where([data-theme='dark']) ngx-jantt[data-ngx-jantt-brand='true']:not([data-theme='light']),
-:is(ngx-jantt, :root)[data-theme='dark'][data-ngx-jantt-brand='true'] {
+:is(ngx-jantt, :root)[data-theme='dark'][data-ngx-jantt-brand='true'],
+ngx-jantt[data-ngx-jantt-mode='dark'][data-ngx-jantt-tokens='true'][data-ngx-jantt-brand='true'] {
   --ds-color-focus: oklch(from var(--ds-brand) max(l, 0.7) c h);
   --ds-color-border-selected: oklch(from var(--ds-brand) max(l, 0.62) c h);
   --ds-color-bg-selected: oklch(from var(--ds-brand) 0.31 min(c, 0.03) h);
