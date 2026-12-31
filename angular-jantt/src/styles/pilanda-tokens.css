@@ -1,0 +1,239 @@
+/*
+  Pilanda Design System tokens for the Jantt Angular Workspace demo.
+  Mirrors C:\Git\pilanda-designsystem\tokens\{primitive,semantic}.css and @pilanda/ui brand.css.
+  - Light default (`:root, [data-theme="light"]`): neutral hue 215 + brand cyan #008b8b
+  - Dark (`[data-theme="dark"]`): slate hue 252
+  - Density: compact default, `[data-density="standard"]`, `[data-density="comfortable"]`
+  - Single-token brand override: set `--ds-brand` on `:root` to recompute the OKLCH ramp
+*/
+
+:root {
+  /* Neutral (cool grey tinted towards hue 215) */
+  --ds-neutral-0: #ffffff;
+  --ds-neutral-25: #f8fbfb;
+  --ds-neutral-50: #f0f4f5;
+  --ds-neutral-100: #e5ebec;
+  --ds-neutral-200: #d4dcde;
+  --ds-neutral-300: #bcc6c9;
+  --ds-neutral-400: #9ba7aa;
+  --ds-neutral-500: #7b898d;
+  --ds-neutral-600: #5c6c70;
+  --ds-neutral-700: #425357;
+  --ds-neutral-800: #2e3e42;
+  --ds-neutral-900: #202e32;
+  --ds-neutral-990: #0e1517;
+
+  /* Slate (cool grey for dark theme, OKLCH hue 252) */
+  --ds-slate-50: #f1f3f6;
+  --ds-slate-400: #a1a5aa;
+  --ds-slate-500: #83878b;
+  --ds-slate-600: #65696d;
+  --ds-slate-800: #383b3f;
+  --ds-slate-900: #292c2f;
+  --ds-slate-925: #212428;
+  --ds-slate-950: #1b1e22;
+  --ds-slate-975: #16191c;
+  --ds-slate-990: #111417;
+
+  /* One-token brand ramp (OKLCH, AA-bounded) */
+  --ds-brand: #008b8b;
+  --ds-brand-50: color-mix(in oklch, var(--ds-brand) 6%, white);
+  --ds-brand-100: color-mix(in oklch, var(--ds-brand) 12%, white);
+  --ds-brand-200: color-mix(in oklch, var(--ds-brand) 24%, white);
+  --ds-brand-300: oklch(from color-mix(in oklch, var(--ds-brand) 40%, white) max(l, 0.75) c h);
+  --ds-brand-400: oklch(from color-mix(in oklch, var(--ds-brand) 60%, white) max(l, 0.7) c h);
+  --ds-brand-500: oklch(from color-mix(in oklch, var(--ds-brand) 80%, white) max(l, 0.58) c h);
+  --ds-brand-600: oklch(from var(--ds-brand) min(l, 0.58) c h);
+  --ds-brand-700: oklch(from color-mix(in oklch, var(--ds-brand) 84%, black) min(l, 0.5) c h);
+  --ds-brand-800: oklch(from color-mix(in oklch, var(--ds-brand) 70%, black) min(l, 0.44) c h);
+  --ds-brand-900: oklch(from color-mix(in oklch, var(--ds-brand) 56%, black) min(l, 0.38) c h);
+  --ds-brand-950: oklch(from color-mix(in oklch, var(--ds-brand) 40%, black) min(l, 0.3) c h);
+  --ds-brand-grey-900: oklch(from var(--ds-brand) 0.31 min(c, 0.024) h);
+
+  /* Status primitives */
+  --ds-green-50: #e9fded;
+  --ds-green-300: #87dc9f;
+  --ds-green-400: #5dc47e;
+  --ds-green-700: #1d733f;
+  --ds-green-800: #16592f;
+  --ds-green-950: #142619;
+
+  --ds-amber-50: #fff8e1;
+  --ds-amber-300: #f2cf6f;
+  --ds-amber-400: #fbbf24;
+  --ds-amber-500: #c17b00;
+  --ds-amber-700: #9b6100;
+  --ds-amber-800: #7a5a0c;
+  --ds-amber-950: #2e2508;
+
+  --ds-red-50: #fff4f3;
+  --ds-red-300: #feadaa;
+  --ds-red-400: #fe7e7d;
+  --ds-red-700: #ab2a33;
+  --ds-red-800: #842027;
+  --ds-red-950: #321a19;
+
+  --ds-blue-50: #f1f8ff;
+  --ds-blue-300: #9ccafe;
+  --ds-blue-400: #6baffa;
+  --ds-blue-700: #0f62ad;
+  --ds-blue-800: #0b4b86;
+  --ds-blue-950: #132334;
+
+  /* Typography */
+  --ds-font-family-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ds-font-family-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Spacing scale */
+  --ds-space-50: 0.125rem;
+  --ds-space-100: 0.25rem;
+  --ds-space-150: 0.375rem;
+  --ds-space-200: 0.5rem;
+  --ds-space-300: 0.75rem;
+  --ds-space-400: 1rem;
+  --ds-space-500: 1.25rem;
+  --ds-space-600: 1.5rem;
+  --ds-space-700: 1.75rem;
+  --ds-space-800: 2rem;
+  --ds-space-1000: 2.5rem;
+
+  /* Shape */
+  --ds-radius: 0;
+  --ds-radius-round: 9999px;
+  --ds-border-width: 1px;
+
+  /* Density: compact (default) */
+  --ds-size-control: var(--ds-space-700);
+  --ds-size-control-small: var(--ds-space-600);
+  --ds-space-control-x: var(--ds-space-200);
+  --ds-space-cell-x: var(--ds-space-200);
+  --ds-space-cell-y: var(--ds-space-100);
+  --ds-space-inset: var(--ds-space-300);
+  --ds-space-gap: var(--ds-space-300);
+
+  /* Motion */
+  --ds-duration-100: 100ms;
+  --ds-duration-180: 180ms;
+  --ds-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ds-motion-duration-fast: var(--ds-duration-100);
+  --ds-motion-duration-standard: var(--ds-duration-180);
+  --ds-motion-easing: var(--ds-easing-standard);
+  --ds-motion-distance: 1;
+
+  /* Shadows & Scrim */
+  --ds-shadow-raised-light: 0 4px 12px rgb(16 24 28 / 0.08);
+  --ds-shadow-overlay-light: 0 12px 32px rgb(16 24 28 / 0.16);
+  --ds-shadow-raised-dark: 0 4px 12px rgb(0 0 0 / 0.35);
+  --ds-shadow-overlay-dark: 0 12px 32px rgb(0 0 0 / 0.5);
+  --ds-scrim-light: rgb(16 24 28 / 0.4);
+  --ds-scrim-dark: rgb(0 0 0 / 0.6);
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --ds-color-bg-ground: var(--ds-neutral-50);
+  --ds-color-bg-surface: var(--ds-neutral-0);
+  --ds-color-bg-raised: var(--ds-neutral-0);
+  --ds-color-bg-sunken: var(--ds-neutral-25);
+  --ds-color-bg-hover: var(--ds-neutral-50);
+  --ds-color-bg-pressed: var(--ds-neutral-100);
+  --ds-color-bg-selected: var(--ds-brand-50);
+  --ds-color-bg-brand-subtle: var(--ds-brand-50);
+  --ds-color-text: var(--ds-neutral-900);
+  --ds-color-text-muted: var(--ds-neutral-600);
+  --ds-color-text-disabled: var(--ds-neutral-400);
+  --ds-color-text-link: var(--ds-brand-700);
+  --ds-color-text-selected: var(--ds-brand-800);
+  --ds-color-border: var(--ds-neutral-200);
+  --ds-color-border-control: var(--ds-neutral-500);
+  --ds-color-border-selected: var(--ds-brand-600);
+  --ds-color-focus: var(--ds-brand-600);
+  --ds-color-brand: var(--ds-brand-600);
+  --ds-color-action-primary: var(--ds-brand-700);
+  --ds-color-action-primary-hover: var(--ds-brand-800);
+  --ds-color-text-on-primary: var(--ds-neutral-0);
+  --ds-color-success: var(--ds-green-700);
+  --ds-color-success-bg: var(--ds-green-50);
+  --ds-color-success-border: var(--ds-green-300);
+  --ds-color-warning: var(--ds-amber-700);
+  --ds-color-warning-mark: var(--ds-amber-500);
+  --ds-color-warning-bg: var(--ds-amber-50);
+  --ds-color-warning-border: var(--ds-amber-300);
+  --ds-color-danger: var(--ds-red-700);
+  --ds-color-danger-bg: var(--ds-red-50);
+  --ds-color-danger-border: var(--ds-red-300);
+  --ds-color-info: var(--ds-blue-700);
+  --ds-color-info-bg: var(--ds-blue-50);
+  --ds-color-info-border: var(--ds-blue-300);
+  --ds-shadow-raised: var(--ds-shadow-raised-light);
+  --ds-shadow-overlay: var(--ds-shadow-overlay-light);
+  --ds-color-scrim: var(--ds-scrim-light);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ds-color-bg-ground: var(--ds-slate-990);
+  --ds-color-bg-surface: var(--ds-slate-950);
+  --ds-color-bg-raised: var(--ds-slate-925);
+  --ds-color-bg-sunken: var(--ds-slate-975);
+  --ds-color-bg-hover: var(--ds-slate-925);
+  --ds-color-bg-pressed: var(--ds-slate-900);
+  --ds-color-bg-selected: var(--ds-brand-grey-900);
+  --ds-color-bg-brand-subtle: var(--ds-brand-950);
+  --ds-color-text: var(--ds-slate-50);
+  --ds-color-text-muted: var(--ds-slate-400);
+  --ds-color-text-disabled: var(--ds-slate-600);
+  --ds-color-text-link: var(--ds-brand-400);
+  --ds-color-text-selected: var(--ds-brand-300);
+  --ds-color-border: var(--ds-slate-800);
+  --ds-color-border-control: var(--ds-slate-500);
+  --ds-color-border-selected: var(--ds-brand-500);
+  --ds-color-focus: var(--ds-brand-400);
+  --ds-color-brand: var(--ds-brand-600);
+  --ds-color-action-primary: var(--ds-brand-700);
+  --ds-color-action-primary-hover: var(--ds-brand-800);
+  --ds-color-text-on-primary: var(--ds-neutral-0);
+  --ds-color-success: var(--ds-green-400);
+  --ds-color-success-bg: var(--ds-green-950);
+  --ds-color-success-border: var(--ds-green-800);
+  --ds-color-warning: var(--ds-amber-400);
+  --ds-color-warning-mark: var(--ds-amber-400);
+  --ds-color-warning-bg: var(--ds-amber-950);
+  --ds-color-warning-border: var(--ds-amber-800);
+  --ds-color-danger: var(--ds-red-400);
+  --ds-color-danger-bg: var(--ds-red-950);
+  --ds-color-danger-border: var(--ds-red-800);
+  --ds-color-info: var(--ds-blue-400);
+  --ds-color-info-bg: var(--ds-blue-950);
+  --ds-color-info-border: var(--ds-blue-800);
+  --ds-shadow-raised: var(--ds-shadow-raised-dark);
+  --ds-shadow-overlay: var(--ds-shadow-overlay-dark);
+  --ds-color-scrim: var(--ds-scrim-dark);
+}
+
+[data-density='standard'] {
+  --ds-size-control: var(--ds-space-800);
+  --ds-size-control-small: var(--ds-space-700);
+  --ds-space-control-x: var(--ds-space-300);
+  --ds-space-cell-x: var(--ds-space-300);
+  --ds-space-cell-y: var(--ds-space-200);
+  --ds-space-inset: var(--ds-space-400);
+  --ds-space-gap: var(--ds-space-400);
+}
+
+[data-density='comfortable'] {
+  --ds-size-control: var(--ds-space-1000);
+  --ds-size-control-small: var(--ds-space-800);
+  --ds-space-control-x: var(--ds-space-400);
+  --ds-space-cell-x: var(--ds-space-400);
+  --ds-space-cell-y: var(--ds-space-300);
+  --ds-space-inset: var(--ds-space-500);
+  --ds-space-gap: var(--ds-space-500);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-motion-distance: 0;
+  }
+}

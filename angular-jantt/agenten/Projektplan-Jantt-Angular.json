@@ -1,0 +1,106 @@
+{
+  "id": "projektplan-jantt-angular",
+  "revision": 1,
+  "meta": {
+    "title": "Jantt in Angular · Pilotplan (8 Arbeitspakete)",
+    "start": "2027-01-11",
+    "end": "2027-02-19",
+    "defaultGapDays": 1
+  },
+  "categories": {
+    "planung": { "label": "Planung & Architektur", "color": "#0F766E" },
+    "frontend": { "label": "Angular Frontend", "color": "#2563EB" },
+    "backend": { "label": "Backend & API", "color": "#7C3AED" },
+    "integration": { "label": "Integration", "color": "#D97706" },
+    "abnahme": { "label": "QS & Pilotfreigabe", "color": "#059669" }
+  },
+  "tasks": [
+    {
+      "id": "AP1",
+      "label": "AP1 Umfang und Datenmodell",
+      "category": "planung",
+      "color": "#0F766E",
+      "start": "2027-01-11",
+      "end": "2027-01-12",
+      "assignee": "Fachbereich und Angular",
+      "fields": { "aufwandPT": 2, "rolle": "Fachbereich und Angular" }
+    },
+    {
+      "id": "AP2",
+      "label": "AP2 Terminberechnung prüfen",
+      "category": "frontend",
+      "color": "#1D4ED8",
+      "start": "2027-01-13",
+      "end": "2027-01-15",
+      "dependsOn": ["AP1"],
+      "assignee": "Angular",
+      "fields": { "aufwandPT": 3, "rolle": "Angular" }
+    },
+    {
+      "id": "AP3",
+      "label": "AP3 Angular-Komponente und Adapter",
+      "category": "frontend",
+      "color": "#2563EB",
+      "start": "2027-01-18",
+      "end": "2027-01-22",
+      "dependsOn": ["AP2"],
+      "assignee": "Angular",
+      "fields": { "aufwandPT": 5, "rolle": "Angular" }
+    },
+    {
+      "id": "AP4",
+      "label": "AP4 API und Speicherung",
+      "category": "backend",
+      "color": "#7C3AED",
+      "start": "2027-01-18",
+      "end": "2027-01-29",
+      "dependsOn": ["AP2"],
+      "assignee": "Backend",
+      "fields": { "aufwandPT": 6, "rolle": "Backend" }
+    },
+    {
+      "id": "AP5",
+      "label": "AP5 Bearbeitung und Regeln",
+      "category": "frontend",
+      "color": "#3B82F6",
+      "start": "2027-01-25",
+      "end": "2027-01-29",
+      "dependsOn": ["AP3"],
+      "assignee": "Angular",
+      "fields": { "aufwandPT": 5, "rolle": "Angular" }
+    },
+    {
+      "id": "AP6",
+      "label": "AP6 Frontend und API verbinden",
+      "category": "integration",
+      "color": "#D97706",
+      "start": "2027-02-01",
+      "end": "2027-02-05",
+      "dependsOn": ["AP4", "AP5"],
+      "assignee": "Angular und Backend",
+      "fields": { "aufwandPT": 5, "rolle": "Angular und Backend" }
+    },
+    {
+      "id": "AP7",
+      "label": "AP7 Abnahmetests",
+      "category": "abnahme",
+      "color": "#059669",
+      "start": "2027-02-08",
+      "end": "2027-02-12",
+      "dependsOn": ["AP6"],
+      "assignee": "Qualitätssicherung und Angular",
+      "fields": { "aufwandPT": 5, "rolle": "Qualitätssicherung und Angular" }
+    },
+    {
+      "id": "AP8",
+      "label": "AP8 Pilot und Freigabe",
+      "category": "abnahme",
+      "color": "#047857",
+      "start": "2027-02-15",
+      "end": "2027-02-19",
+      "dependsOn": ["AP7"],
+      "assignee": "Fachbereich und Entwicklung",
+      "fields": { "aufwandPT": 3, "rolle": "Fachbereich und Entwicklung" }
+    }
+  ]
+}

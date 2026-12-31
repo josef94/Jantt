@@ -16,6 +16,7 @@
 [![CI Pipeline](https://github.com/AhmadHassan-BTed/Jantt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AhmadHassan-BTed/Jantt/actions/workflows/ci.yml)
 [![npm organization](https://img.shields.io/badge/npm-%40jantt-cb3837.svg?style=flat-square&logo=npm)](https://www.npmjs.com/org/jantt)
 [![Node.js Support](https://img.shields.io/badge/Node.js-%5E20.19%20%7C%7C%20%3E%3D22.12-68A063.svg?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Angular 22 · ngx-jantt](https://img.shields.io/badge/Angular-22%20(ngx--jantt)-DD0031.svg?style=flat-square&logo=angular&logoColor=white)](#angular-edition-ngx-jantt--workspace)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-F59E0B.svg?style=flat-square)](https://github.com/AhmadHassan-BTed/Jantt/blob/main/CONTRIBUTING.md)
 
 <br />
@@ -29,13 +30,35 @@
   <a href="https://ahmadhassan-bted.github.io/Jantt/"><strong>Launch Free Live App (No Sign-Up Required)</strong></a>
 </h3>
 
-[Create with AI](#create-and-edit-gantt-charts-with-ai-built-in-copilot) • [Who Uses Jantt](#built-for-everyone-real-world-use-cases) • [6 Synced Views](#one-plan-six-synchronized-views) • [Compare Tools](#how-jantt-compares) • [Free Cloud Sync](#free-cloud-collaboration-and-zero-lock-in-privacy) • [Developer Quickstarts](#developer-and-ai-agent-quickstarts) • [Docs](./docs/api-reference.md)
+[Angular (ngx-jantt)](#angular-edition-ngx-jantt--workspace) • [Create with AI](#create-and-edit-gantt-charts-with-ai-built-in-copilot) • [Who Uses Jantt](#built-for-everyone-real-world-use-cases) • [6 Synced Views](#one-plan-six-synchronized-views) • [Compare Tools](#how-jantt-compares) • [Free Cloud Sync](#free-cloud-collaboration-and-zero-lock-in-privacy) • [Developer Quickstarts](#developer-and-ai-agent-quickstarts) • [Docs](#documentation)
 
 <br />
 
 <img src="./assets/screenshots/jantt-swiss-dark-overview.png" alt="Jantt Free AI Gantt Chart Maker in Swiss Noir Dark Mode with 90-degree Orthogonal Dependency Routing, Drag-and-Drop Timeline, and Split JSON Editor" width="100%" style="border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);" />
 
 </div>
+
+---
+
+## Angular Edition (`ngx-jantt` & Workspace)
+
+This fork extends upstream [AhmadHassan-BTed/Jantt](https://github.com/AhmadHassan-BTed/Jantt) (existing `@jantt/core` code stays unchanged; it only gains a German language pack) with an installable **Angular 22 library (`ngx-jantt`)** and a full **Angular Workspace demo** under [`angular-jantt/`](./angular-jantt/):
+
+- **Live Angular Demo (GitHub Pages):** [https://josef94.github.io/Jantt/?plan=anden-seilbahn&view=gantt&theme=swiss-light](https://josef94.github.io/Jantt/?plan=anden-seilbahn&view=gantt&theme=swiss-light)
+- **Standalone Angular Library (`ngx-jantt`):** Packaged in Angular Package Format (APF / FESM2022, peer dependency `@angular/core ^22.3.0`, runtime dependency `@jantt/core ^1.1.0`). Ships bundled styles, dynamic `[theme]` support (`swiss-light`, `swiss-dark`, etc.), two-way `[(plan)]` binding, programmatic `openTask(taskId)`, built-in right-hand slide-over task drawer (or `[useBuiltInDialog]="false"`), `[canEditLocks]`, automatic read-only fallback for unsupported features (`SS`/`FF`/`SF`, non-zero lag, working calendars), and deterministic topological schedule cascade rules.
+- **Angular-Free Rules Entrypoint (`ngx-jantt/rules`):** Import `checkProject`, `toJantt`, `fromJantt`, `resolveProjectSchedule`, `inspectPlanSupport`, and contract types in plain Node.js, backends, or workers with zero `@angular/*` imports.
+- **Swiss-Modern Angular Workspace ([`angular-jantt/`](./angular-jantt/)):** 6 synchronized views (**Timeline**, **60 FPS Canvas + Radar Minimap**, **Kanban** with 4/11 workflow columns & multi-sort, **Aufgaben** Checklist/Cards + Resource Leveling, **Health & PM** Essential/Advanced EVM S-Curve/DCMA/Monte Carlo, and **Notizen** 2-pane Markdown + mentions), Split JSON Editor, Undo/Redo, 7 themes, Command Palette (`Ctrl+K`), `?plan=&view=&theme=` URL sync, MS Project `.xml` / Primavera P6 `.xer` / CSV / JSON import & export, and 5 demo plans including the 1-year **Lastenseilbahn in den Anden** showcase (`anden-seilbahn`, 36 tasks, 57 links).
+
+```bash
+npm ci && npm run build -w @jantt/core -w @jantt/interop   # linked packages, once
+cd angular-jantt
+npm ci
+npm run build:lib
+npm start           # http://localhost:4200/?plan=anden-seilbahn&view=gantt&theme=swiss-light
+npm run pack:lib    # builds dist/ngx-jantt and packs artifacts/ngx-jantt-0.1.0.tgz
+```
+
+See [`angular-jantt/README.md`](./angular-jantt/README.md) and [`angular-jantt/projects/ngx-jantt/README.md`](./angular-jantt/projects/ngx-jantt/README.md) for the full API reference, consumer verification (`npm run test:consumer`), and Playwright acceptance tests (`npm run test:e2e`).
 
 ---
 
@@ -121,7 +144,7 @@ Jantt is not just for Fortune 500 schedulers or software engineers. Open [the li
 ### Developers & Autonomous AI Agents
 - **JSON-as-Interface (10x Fewer LLM Tokens):** Instead of asking AI models to hallucinate brittle React JSX or SVG coordinate math, models emit clean, validated Jantt JSON conforming to a formal JSON Schema (`schema/v1.json`).
 - **Official MCP Server (`@jantt/mcp`):** Connect Claude Desktop, Cursor, Gemini, or custom AI agents directly to 6 deterministic scheduling tools (`jantt_inspect_plan`, `jantt_add_task`, `jantt_reschedule_task`, `jantt_audit_schedule`, `jantt_diff_plans`, `jantt_export_csv`).
-- **Embed Anywhere:** First-class packages for **React**, **Vue 3**, **Svelte 4/5**, **Angular 22**, **Web Components**, **Plain HTML**, **Python / Jupyter / Streamlit**, **Yjs CRDT**, **60 FPS Canvas**, and a **two-way live-sync CLI**.
+- **Embed Anywhere:** First-class packages for **Angular 22 (`ngx-jantt`)**, **React**, **Vue 3**, **Svelte 4/5**, **Web Components**, **Plain HTML**, **Python / Jupyter / Streamlit**, **Yjs CRDT**, **60 FPS Canvas**, and a **two-way live-sync CLI**.
 
 ---
 
@@ -214,7 +237,7 @@ Jantt features **7 handcrafted Swiss Modernism themes** (grouped cleanly into Da
 | **EVM, DCMA-14, Monte Carlo, Leveling** | **Built-In** | Not included | Partial (Enterprise only) | Not supported | Not supported |
 | **60 FPS 2D Canvas (100k+ tasks)** | **Included (`@jantt/render-canvas`)** | Commercial tier | DOM virtualization | Not supported | Static SVG |
 | **Official AI MCP Server + Copilot** | **Included (`@jantt/mcp` + Copilot)** | Not included | Docs-only MCP ([mcp.bryntum.com](https://mcp.bryntum.com)); AI Enterprise-only | Not included | Not included |
-| **Frameworks** | **React, Vue, Svelte, Angular, WC, HTML, Python** | Wrappers | Wrappers | Vanilla JS | Static render |
+| **Frameworks** | **Angular 22 (`ngx-jantt`), React, Vue, Svelte, WC, HTML, Python** | Wrappers | Wrappers | Vanilla JS | Static render |
 | **Core Bundle Size (gzip)** | **~89 KB JS + 9 KB CSS** | ~200+ KB | ~300+ KB | ~35 KB | ~800 KB |
 
 ---
@@ -263,6 +286,44 @@ Every calculation is written in strict TypeScript, verified by **1,290+ automate
 ## Developer and AI Agent Quickstarts
 
 Embed Jantt into any web app, notebook, CLI pipeline, or AI agent in under 60 seconds:
+
+### 0. Angular 22 (`ngx-jantt`)
+
+Build or install the local archive (`cd angular-jantt && npm run pack:lib`) and import the standalone component — no manual CSS copy needed:
+
+```bash
+npm install /path/to/angular-jantt/artifacts/ngx-jantt-0.1.0.tgz
+```
+
+```typescript
+import { Component, signal } from '@angular/core';
+import { NgxJanttComponent, type ProjectPlan } from 'ngx-jantt';
+
+@Component({
+  selector: 'app-projekt',
+  standalone: true,
+  imports: [NgxJanttComponent],
+  template: `<ngx-jantt [(plan)]="plan" [theme]="'swiss-dark'" />`
+})
+export class ProjektComponent {
+  readonly plan = signal<ProjectPlan>({
+    id: 'linie-04',
+    revision: 1,
+    meta: { title: 'Inbetriebnahme', end: '2027-01-29' },
+    tasks: [
+      { id: 'A', title: 'Montage', start: '2027-01-10', end: '2027-01-13', category: 'bau', color: '#13796C' },
+      { id: 'B', title: 'Probelauf', start: '2027-01-14', end: '2027-01-16', category: 'test', color: '#365DC3' }
+    ],
+    links: [{ id: 'L1', source: 'A', target: 'B', type: 'FS', lagDays: 0 }]
+  });
+}
+```
+
+For backend or worker validation without Angular dependencies, use the `ngx-jantt/rules` sub-entrypoint:
+
+```typescript
+import { checkProject } from 'ngx-jantt/rules';
+```
 
 ### 1. React (`@jantt/react`)
 
@@ -329,34 +390,7 @@ npm install @jantt/svelte @jantt/core
 <div use:janttAction={{ data: plan, options }} style="width: 100%; height: 600px;" />
 ```
 
-### 4. Angular 22 (`ngx-jantt`)
-
-Built from this repository, see [`angular-jantt/`](./angular-jantt/README.md):
-
-```typescript
-import { Component, signal } from "@angular/core";
-import { NgxJanttComponent, type ProjectPlan } from "ngx-jantt";
-
-@Component({
-  selector: "app-timeline",
-  imports: [NgxJanttComponent],
-  template: `<ngx-jantt [(plan)]="plan" theme="swiss-dark" />`
-})
-export class TimelineComponent {
-  readonly plan = signal<ProjectPlan>({
-    id: "launch",
-    revision: 1,
-    meta: { title: "Product Launch" },
-    tasks: [
-      { id: "t1", title: "Architecture RFC", start: "2026-09-01", end: "2026-09-14" },
-      { id: "t2", title: "Core Implementation", start: "2026-09-15", end: "2026-10-15" }
-    ],
-    links: [{ id: "l1", source: "t1", target: "t2", type: "FS", lagDays: 0 }]
-  });
-}
-```
-
-### 5. Framework-Agnostic Web Component (`@jantt/elements`)
+### 4. Framework-Agnostic Web Component (`@jantt/elements`)
 
 Drop directly into PHP, Ruby on Rails, Django, Laravel, WordPress, or plain HTML:
 
@@ -372,7 +406,7 @@ Drop directly into PHP, Ruby on Rails, Django, Laravel, WordPress, or plain HTML
 </jantt-timeline>
 ```
 
-### 6. Plain HTML / Script Tag (`@jantt/standalone`)
+### 5. Plain HTML / Script Tag (`@jantt/standalone`)
 
 No bundler or build step required:
 
@@ -387,7 +421,7 @@ No bundler or build step required:
 </script>
 ```
 
-### 7. Python, Jupyter & Streamlit (`pip install jantt`)
+### 6. Python, Jupyter & Streamlit (`pip install jantt`)
 
 ```python
 import jantt
@@ -405,7 +439,7 @@ jantt.show(df, theme="dark")
 # jantt.streamlit(df)
 ```
 
-### 8. AI Agent MCP Server (`@jantt/mcp`)
+### 7. AI Agent MCP Server (`@jantt/mcp`)
 
 Connect Claude Desktop, Cursor, Gemini, or any MCP-compatible AI agent to Jantt's deterministic scheduler:
 
@@ -422,7 +456,7 @@ Connect Claude Desktop, Cursor, Gemini, or any MCP-compatible AI agent to Jantt'
 
 Exposes 6 verified tools: `jantt_inspect_plan`, `jantt_add_task`, `jantt_reschedule_task`, `jantt_audit_schedule`, `jantt_diff_plans`, `jantt_export_csv`.
 
-### 9. Terminal CLI with Two-Way Live Sync (`@jantt/cli`)
+### 8. Terminal CLI with Two-Way Live Sync (`@jantt/cli`)
 
 Always invoke via the scoped package (`npx @jantt/cli`), or install globally with `npm install -g @jantt/cli` for the `jantt` binary:
 
@@ -444,7 +478,7 @@ npx @jantt/cli export ./project.json --format html --out ./executive-report.html
 npx @jantt/cli import ./schedule.xer --out ./project.json
 ```
 
-### 10. Headless Engine (`@jantt/core`), Interop (`@jantt/interop`), Canvas (`@jantt/render-canvas`) & CRDT (`@jantt/yjs`)
+### 9. Headless Engine (`@jantt/core`), Interop (`@jantt/interop`), Canvas (`@jantt/render-canvas`) & CRDT (`@jantt/yjs`)
 
 <details>
 <summary><strong>Show code snippets for Headless Core, MS Project / Primavera Interop, 60 FPS Canvas & Yjs Multiplayer</strong></summary>
@@ -727,7 +761,7 @@ flowchart TD
 
     subgraph Targets ["Deployment Surfaces"]
         T_PLAY["Live Playground + Built-In AI Copilot<br/>(6 Views, Free Cloud Rooms)"]:::target
-        T_REACT["@jantt/react · vue · svelte · elements · standalone"]:::target
+        T_REACT["ngx-jantt (Angular) · @jantt/react · vue · svelte · elements · standalone"]:::target
         T_CANVAS["@jantt/render-canvas · @jantt/yjs · @jantt/interop"]:::target
         T_CLI["@jantt/cli · @jantt/mcp · Python Bridge"]:::target
     end
@@ -765,7 +799,13 @@ Jantt/
 ├── cli/                       # Node.js CLI (@jantt/cli, binary `jantt`)
 ├── apps/
 │   └── playground/            # Interactive 6-view workspace + BYOK AI Copilot (GitHub Pages)
-├── angular-jantt/             # Angular 22 workspace: ngx-jantt library + demo app
+├── angular-jantt/             # Angular 22 workspace & installable ngx-jantt library
+│   ├── projects/ngx-jantt/    # Standalone component (<ngx-jantt>), dialog, adapter & ngx-jantt/rules
+│   ├── src/                   # Angular Workspace demo (5 synced views + Anden-Seilbahn 1-year plan)
+│   │   └── workspace/         # Kanban, Aufgaben, Analytics (EVM/DCMA-14/PERT/Monte Carlo), Notizen, JSON, Interop
+│   ├── tests/                 # Node baseline & unit tests + Vitest component/pipeline specs
+│   ├── e2e/                   # Playwright browser acceptance specs (consumer app & demo)
+│   └── docs/                  # Contract, acceptance, storage contract & release docs
 ├── worker/                    # Cloudflare Worker CORS proxy for remote plans
 ├── python/                    # Python / Jupyter / Streamlit bridge (pip install jantt)
 ├── assets/                    # Vector logos & curated theme screenshots
@@ -808,13 +848,15 @@ Jantt/
 
 ## Documentation
 
+- [Angular Workspace & `ngx-jantt` Overview](./angular-jantt/README.md)
+- [Angular Library API (`ngx-jantt` & `ngx-jantt/rules`)](./angular-jantt/projects/ngx-jantt/README.md)
+- [Angular Contract (`vertrag.md`)](./angular-jantt/docs/vertrag.md) · [Acceptance (`abnahme.md`)](./angular-jantt/docs/abnahme.md) · [Release (`freigabe.md`)](./angular-jantt/docs/freigabe.md)
 - [Live Interactive Playground (Free)](https://ahmadhassan-bted.github.io/Jantt/)
 - [JSON Cheatsheet for Humans & AI](./docs/JANTT_JSON_CHEATSHEET.md)
 - [Schema Specification](./docs/schema-spec.md)
 - [Scheduling & CPM Algorithms](./docs/algorithms.md)
 - [System Architecture](./docs/architecture.md)
 - [API Reference](./docs/api-reference.md)
-- [Angular library `ngx-jantt`](./angular-jantt/projects/ngx-jantt/README.md) · [Angular workspace & demo](./angular-jantt/README.md)
 - [Cloud Agent API & Remote MCP Guide](./docs/cloud-agent-api.md)
 - [Security & Privacy](./docs/security.md)
 - [Roadmap](./ROADMAP.md) · [Changelog](./CHANGELOG.md)
@@ -826,8 +868,8 @@ Jantt/
 Contributions are warmly welcomed. Please review [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
 
 ```bash
-# Clone the repository
-git clone https://github.com/AhmadHassan-BTed/Jantt.git
+# Clone the repository (this fork with Angular 22 support, or upstream AhmadHassan-BTed/Jantt)
+git clone https://github.com/josef94/Jantt.git
 cd Jantt
 
 # Use the pinned Node 22 LTS toolchain (see .nvmrc) and install exact locked versions
@@ -846,6 +888,18 @@ npm run test:python
 
 # Launch local interactive workspace with AI Copilot
 npm run dev
+
+# --- Angular 22 library (ngx-jantt) & Angular Workspace ---
+cd angular-jantt
+npm ci
+npm test
+npm run test:unit
+node --test agenten/terminfolge.test.mjs
+npm run build
+npm run pack:lib
+npm run test:consumer
+npm run test:e2e
+npm start
 ```
 
 Contributors need Node.js `^22.22.2 || ^24.15.0 || >=26` for the Vite 8 / Vitest 5 / jsdom toolchain; the published npm packages run on Node.js `^20.19.0 || >=22.12.0`.
@@ -861,6 +915,10 @@ Contributors need Node.js `^22.22.2 || ^24.15.0 || >=26` for the Vite 8 / Vitest
 
 **Olu babacamp** — Maintainer  
 - GitHub: [@olu-babacamp-12-88](https://github.com/olu-babacamp-12-88)
+
+**Josef Boeckle** — Angular 22 Port (`ngx-jantt` & Angular Workspace)  
+- GitHub: [@josef94](https://github.com/josef94)
+- Fork Repository: [https://github.com/josef94/Jantt](https://github.com/josef94/Jantt)
 
 If Jantt saves you hours of fighting spreadsheets or expensive project management tools, consider starring the repository to help others discover it.
 
