@@ -892,10 +892,10 @@ npm run dev
 # --- Angular 22 library (ngx-jantt) & Angular Workspace ---
 cd angular-jantt
 npm ci
+npm run build
 npm test
 npm run test:unit
 node --test agenten/terminfolge.test.mjs
-npm run build
 npm run pack:lib
 npm run test:consumer
 npm run test:e2e
